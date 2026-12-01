@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -33,7 +34,7 @@ from collections.abc import (
     MutableMapping,
     Sequence,
 )
-from contextlib import nullcontext, suppress
+from contextlib import closing, nullcontext, suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -1209,6 +1210,99 @@ def _sync_missing_codex_model_providers(source_file: Path, dest_path: Path) -> N
     dest_path.write_text(tomlkit.dumps(dest), encoding="utf-8")
 
 
+_CODEX_STATE_DB_GLOB = "state_*.sqlite"
+# A completed state db is a few hundred KiB. Anything far larger is not the
+# index this helper exists to reuse, so leave it for codex to rebuild.
+_CODEX_STATE_DB_SEED_MAX_BYTES = 64 << 20
+
+
+def _codex_state_db_version(path: Path) -> int:
+    """Return the numeric generation of a Codex ``state_<n>.sqlite``, or ``-1``."""
+    match = re.search(r"state_(\d+)\.sqlite$", path.name)
+    return int(match.group(1)) if match else -1
+
+
+def _codex_state_db_backfill_complete(db_path: Path) -> bool:
+    """Whether *db_path* records a finished Codex state-db backfill.
+
+    :param db_path: Codex state db, e.g. ``.../codex-home/state_5.sqlite``.
+    :returns: ``True`` only when the ``backfill_state`` row reads
+        ``complete``; an unreadable db or a missing table reads ``False`` so
+        the caller falls back to letting codex build its own.
+    """
+    try:
+        with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1.0)) as conn:
+            row = conn.execute("select status from backfill_state limit 1").fetchone()
+    except sqlite3.Error:
+        return False
+    return bool(row and row[0] == "complete")
+
+
+def _seed_codex_state_db(target_dir: Path, source_dir: Path) -> bool:
+    """Snapshot the source home's finished Codex state db into a private home.
+
+    A private ``CODEX_HOME`` shares the real home's rollout corpus through
+    symlinks but starts without a state db, so codex rebuilds one by walking
+    every rollout before the app-server serves its first request. That corpus
+    is gigabytes across hundreds of rollouts, which outruns the app-server
+    readiness budget; the launch is then killed mid-backfill and leaves an
+    orphaned lease that fails the respawn too.
+
+    The source home already holds a completed db, and the private home reads
+    the same rollout files, so an isolated snapshot starts the session exactly
+    where the user's own CLI is. Copying a few hundred KiB replaces a full
+    re-index of the corpus.
+
+    The snapshot uses sqlite's backup API, so a concurrent writer in the source
+    home (the user's own CLI) yields a consistent copy. A source db that is
+    still backfilling is skipped: its lease cannot be claimed from another
+    process, and codex's own rebuild is then the correct path.
+
+    :param target_dir: Per-session private ``CODEX_HOME``, already created.
+    :param source_dir: The primary ``CODEX_HOME``, e.g. ``~/.codex``.
+    :returns: ``True`` when a completed db was seeded.
+    """
+    if any(target_dir.glob(_CODEX_STATE_DB_GLOB)):
+        # A resumed session owns its db; never overwrite live state.
+        return False
+    try:
+        candidates = sorted(
+            (path for path in source_dir.glob(_CODEX_STATE_DB_GLOB) if path.is_file()),
+            key=_codex_state_db_version,
+            reverse=True,
+        )
+    except OSError:
+        return False
+    for source_db in candidates:
+        try:
+            if source_db.stat().st_size > _CODEX_STATE_DB_SEED_MAX_BYTES:
+                continue
+        except OSError:
+            continue
+        if not _codex_state_db_backfill_complete(source_db):
+            continue
+        target_db = target_dir / source_db.name
+        try:
+            with (
+                closing(
+                    sqlite3.connect(f"file:{source_db}?mode=ro", uri=True, timeout=1.0)
+                ) as source_connection,
+                closing(sqlite3.connect(target_db)) as target_connection,
+            ):
+                source_connection.backup(target_connection)
+        except sqlite3.Error:
+            logger.warning(
+                "could not seed the Codex state db from %s; codex will rebuild it",
+                source_db,
+                exc_info=True,
+            )
+            target_db.unlink(missing_ok=True)
+            continue
+        os.chmod(target_db, 0o600)
+        return True
+    return False
+
+
 def codex_minimal_config_requested() -> bool:
     """Whether the worker should omit ambient user tools and instructions."""
     return os.environ.get(_CODEX_MINIMAL_CONFIG_ENV, "").strip().lower() in {"1", "true", "yes"}
@@ -1302,6 +1396,12 @@ def _populate_codex_home_config(
             probe.close()
     if not source_dir.is_dir():
         return
+
+    # The private home shares the source home's rollouts, so reuse its finished
+    # state-db index instead of making codex re-walk the whole corpus before it
+    # can serve. Without this a fresh home pays a full backfill on every launch
+    # and can overrun the app-server readiness budget.
+    _seed_codex_state_db(target_dir, source_dir)
 
     if minimal_config is None:
         minimal_config = codex_minimal_config_requested()

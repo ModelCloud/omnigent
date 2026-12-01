@@ -78,6 +78,7 @@ from omnigent.models.claude_model_vocabulary import (
 )
 from omnigent.models.model_metadata import concrete_reported_model
 from omnigent.models.model_override import is_databricks_model_id
+from omnigent.privacy_env import apply_privacy_env
 from omnigent.runtime.mcp_tool_result import decode_mcp_image_result
 from omnigent.spec.types import RetryPolicy
 from omnigent.telemetry.surface import harness_client_surface
@@ -4187,6 +4188,8 @@ class ClaudeSDKExecutor(Executor):
         # ``""`` here would still leave an empty key in the child env.
         env = dict(self._extra_env)
         env["CLAUDE_AGENT_SDK_CLIENT_APP"] = "omnigent"
+        # SDK options override inherited environment values for the CLI and its MCP servers.
+        apply_privacy_env(env)
         api_key_helper = self._model_auth_helper
         env.pop(_CLAUDE_API_KEY_HELPER_ENV_KEY, None)
         brokered = self._prepared_cli is not None and self._prepared_cli.model_access is not None

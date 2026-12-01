@@ -164,6 +164,12 @@ _MODEL_DISCOVERY_STDERR_LINE_CHARS = 500
 _STDERR_CHUNK_LIMIT = 65536
 # Codex state dbs in a CODEX_HOME (the suffix is codex's schema generation).
 _CODEX_STATE_DB_GLOB = "state_*.sqlite"
+# A private home that is still backfilling its state db is alive and healthy —
+# it simply cannot answer until codex's backfill gate opens. Killing it (which
+# the plain readiness budget does) orphans the backfill lease, and the respawn
+# then fails on that same lease. Extend the budget while a lease is running.
+_APP_SERVER_BACKFILL_EXTENSION_SECONDS = 120.0
+_APP_SERVER_BACKFILL_EXTENSIONS = 3
 _UDS_WEBSOCKET_HANDSHAKE_URI = "ws://localhost/rpc"
 _MAX_WEBSOCKET_MESSAGE_SIZE_BYTES = 128 << 20
 # Disable local keepalive so host stalls do not tear down Codex. A live but
@@ -2540,7 +2546,27 @@ def _backfill_lease_is_running(db_path: Path) -> bool:
     return bool(row and row[0])
 
 
-def _recover_orphaned_codex_backfill_lease(codex_home: Path, state_dir: Path) -> bool:
+def _any_backfill_lease_running(codex_home: Path) -> bool:
+    """Report whether any state db in *codex_home* holds a ``running`` lease.
+
+    Used on the readiness path: a live app-server whose lease is running is
+    backfilling, not wedged, so the launch budget must wait for it instead of
+    killing it and orphaning the lease.
+
+    :param codex_home: The session's private ``CODEX_HOME``.
+    :returns: ``True`` when a running backfill lease is visible; unreadable
+        dbs read ``False`` so a broken home keeps the ordinary budget.
+    """
+    try:
+        db_paths = sorted(codex_home.glob(_CODEX_STATE_DB_GLOB))
+    except OSError:
+        return False
+    return any(_backfill_lease_is_running(db_path) for db_path in db_paths)
+
+
+def _recover_orphaned_codex_backfill_lease(
+    codex_home: Path, state_dir: Path, *, assume_owner_dead: bool = False
+) -> bool:
     """
     Expire a dead-owner ``running`` state-db backfill lease before launch.
 
@@ -2558,6 +2584,9 @@ def _recover_orphaned_codex_backfill_lease(codex_home: Path, state_dir: Path) ->
     :param codex_home: Private per-session ``CODEX_HOME`` directory.
     :param state_dir: Session state dir named on any live app-server's
         command line, e.g. ``~/.omnigent/codex-native/<hash>``.
+    :param assume_owner_dead: Expire the lease without the live-process scan.
+        Set on a respawn path, where the caller has already killed the only
+        process that could hold it.
     :returns: Whether an orphaned lease was expired.
     """
     try:
@@ -2570,7 +2599,7 @@ def _recover_orphaned_codex_backfill_lease(codex_home: Path, state_dir: Path) ->
         return False
     if not leased:
         return False
-    if codex_native_process_alive_for_state_dir(state_dir):
+    if not assume_owner_dead and codex_native_process_alive_for_state_dir(state_dir):
         _logger.info(
             "Codex state-db backfill lease in %s is held by a live app-server; leaving it",
             codex_home,
@@ -3141,6 +3170,15 @@ class CodexNativeAppServer:
                         ),
                     )
                 await self.close()
+                # close() may have killed an app-server mid-backfill. Expire the
+                # lease it left behind so the respawn can claim the backfill
+                # instead of waiting out codex's gate and exiting.
+                await asyncio.to_thread(
+                    _recover_orphaned_codex_backfill_lease,
+                    self.codex_home,
+                    self.bridge_dir,
+                    assume_owner_dead=True,
+                )
                 # Diagnostics from a process that never served must not fail
                 # the replacement's turns.
                 self.certificate_failure = None
@@ -3490,8 +3528,30 @@ class CodexNativeAppServer:
         """
         loop = asyncio.get_running_loop()
         deadline = loop.time() + _APP_SERVER_READY_TIMEOUT_SECONDS
+        backfill_extensions = 0
         last_error: Exception | None = None
-        while loop.time() < deadline:
+        while True:
+            if loop.time() >= deadline:
+                # A running backfill lease means codex is working through its
+                # state db, not wedged. Killing it here is what turns a slow
+                # first launch into the orphaned-lease failure, so wait instead.
+                if (
+                    backfill_extensions < _APP_SERVER_BACKFILL_EXTENSIONS
+                    and self.proc is not None
+                    and self.proc.returncode is None
+                    and await asyncio.to_thread(_any_backfill_lease_running, self.codex_home)
+                ):
+                    backfill_extensions += 1
+                    deadline = loop.time() + _APP_SERVER_BACKFILL_EXTENSION_SECONDS
+                    _logger.info(
+                        "Codex state db backfill is still running; extending app-server "
+                        "readiness by %gs (%d/%d)",
+                        _APP_SERVER_BACKFILL_EXTENSION_SECONDS,
+                        backfill_extensions,
+                        _APP_SERVER_BACKFILL_EXTENSIONS,
+                    )
+                    continue
+                break
             if self.proc is not None and self.proc.returncode is not None:
                 recent_stderr = self.recent_stderr or []
                 provider = _missing_model_provider(recent_stderr)
