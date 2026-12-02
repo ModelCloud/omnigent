@@ -106,8 +106,8 @@ def test_parse_args_rejects_bad_input(lib: Path, args: str) -> None:
     )
 
 
-def test_normalize_repo_url_empty_means_pypi(lib: Path) -> None:
-    """No ``--repo`` leaves ``INSTALL_URL`` empty — the default PyPI wheel path."""
+def test_normalize_repo_url_empty_keeps_wheel_channel(lib: Path) -> None:
+    """No ``--repo`` leaves ``INSTALL_URL`` empty — the release/PyPI wheel path."""
     r = run(lib, 'REPO_URL=; normalize_repo_url; echo "[$INSTALL_URL]"')
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "[]", (
@@ -331,19 +331,30 @@ def test_check_bubblewrap_missing_no_pkg_manager_warns_generically(
     )
 
 
+RELEASE_VERSION = "0.24.0.dev0"
+
+
+def _release_target(extras: str = "") -> str:
+    suffix = f"[{extras}]" if extras else ""
+    return f"omnigent{suffix}=={RELEASE_VERSION}"
+
+
 @pytest.mark.parametrize(
-    ("args", "target"),
+    ("args", "target", "expect_release"),
     [
-        ("", "omnigent[databricks]"),
-        ("--version 1.2.3", "omnigent[databricks]==1.2.3"),
-        ("--repo https://github.com/o/r", "omnigent[databricks] @ git+https://github.com/o/r"),
-        ("--extra databricks", "omnigent[databricks]"),
-        ("--extra foo,databricks", "omnigent[foo,databricks]"),
-        ("--extra foo,bar --extra baz", "omnigent[databricks,foo,bar,baz]"),
-        ("--no-databricks", "omnigent"),
-        ("--no-databricks --extra antigravity", "omnigent[antigravity]"),
-        ("--extra antigravity --no-databricks", "omnigent[antigravity]"),
-        ("--no-databricks --extra databricks", "omnigent[databricks]"),
+        ("", _release_target("databricks"), True),
+        (
+            "--repo https://github.com/o/r",
+            "omnigent[databricks] @ git+https://github.com/o/r",
+            False,
+        ),
+        ("--extra databricks", _release_target("databricks"), True),
+        ("--extra foo,databricks", _release_target("foo,databricks"), True),
+        ("--extra foo,bar --extra baz", _release_target("databricks,foo,bar,baz"), True),
+        ("--no-databricks", _release_target(), True),
+        ("--no-databricks --extra antigravity", _release_target("antigravity"), True),
+        ("--extra antigravity --no-databricks", _release_target("antigravity"), True),
+        ("--no-databricks --extra databricks", _release_target("databricks"), True),
     ],
 )
 @pytest.mark.parametrize(
@@ -359,37 +370,68 @@ def test_check_bubblewrap_missing_no_pkg_manager_warns_generically(
 )
 def test_install_target_selects_extras_and_python(
     lib: Path,
+    tmp_path: Path,
     args: str,
     target: str,
+    expect_release: bool,
     system: str,
     arch: str,
     translated: str,
     python_request: str,
 ) -> None:
+    fake_python = tmp_path / "python"
+    fake_python.write_text(
+        f'#!/bin/sh\ndest="$2"\nprintf "%s\\n" "{RELEASE_VERSION}" > "$dest/version"\n'
+    )
+    fake_python.chmod(0o755)
     r = run(
         lib,
         f"""
         uname() {{ case "$1" in -s) echo {system};; -m) echo {arch};; esac; }}
         sysctl() {{ [ "$*" = '-in sysctl.proc_translated' ] || return 1; {translated}; }}
-        uv() {{ printf 'arg=%s\\n' "$@"; }}
+        uv() {{
+            case "$1 $2" in
+                'python find') printf '%s\\n' {shlex.quote(str(fake_python))};;
+                'tool install') printf 'arg=%s\\n' "$@";;
+                *) return 1;;
+            esac
+        }}
         parse_args {args}
         normalize_repo_url
         install_omnigent
         """,
     )
     assert r.returncode == 0, r.stderr
-    assert [line[4:] for line in r.stdout.splitlines() if line.startswith("arg=")] == [
-        "tool",
-        "install",
-        "--force",
-        "--reinstall",
-        "-q",
-        "--link-mode",
-        "copy",
-        "--python",
-        python_request,
-        target,
-    ]
+    argv = [line[4:] for line in r.stdout.splitlines() if line.startswith("arg=")]
+    if expect_release:
+        assert argv[:9] == [
+            "tool",
+            "install",
+            "--force",
+            "--reinstall",
+            "-q",
+            "--link-mode",
+            "copy",
+            "--prerelease",
+            "allow",
+        ]
+        assert argv[9] == "--python"
+        assert argv[10] == python_request
+        assert argv[11] == "--find-links"
+        assert argv[13] == target
+    else:
+        assert argv == [
+            "tool",
+            "install",
+            "--force",
+            "--reinstall",
+            "-q",
+            "--link-mode",
+            "copy",
+            "--python",
+            python_request,
+            target,
+        ]
 
 
 _CLI_COMMANDS = """
@@ -566,7 +608,7 @@ def test_main_requires_selected_dependencies_before_reporting_success(
         check_tmux() {{ :; }}
         check_bubblewrap() {{ :; }}
         {fault}
-        main --non-interactive {args}
+        main --non-interactive --repo https://github.com/o/r {args}
         """,
         env=databricks_env,
     )
@@ -586,3 +628,122 @@ def test_main_requires_selected_dependencies_before_reporting_success(
             assert ledger.read_text().splitlines() == [str(bindir / "databricks"), "omnigent"]
         assert "Omnigent installed successfully" in r.stdout
         assert f'PATH="{bindir}:$PATH"' in r.stdout
+
+
+def test_default_install_source_is_modelcloud_release(lib: Path) -> None:
+    """The installer defaults to the ModelCloud release, not upstream PyPI."""
+    r = run(lib, 'printf "%s" "$INSTALL_SOURCE"')
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "release"
+
+
+@pytest.mark.parametrize(
+    ("args", "source"),
+    [
+        ("--release", "release"),
+        ("--repo https://github.com/o/r", "source"),
+    ],
+)
+def test_parse_args_selects_install_source(lib: Path, args: str, source: str) -> None:
+    """``--release``/``--repo`` select the install source."""
+    r = run(lib, f'parse_args {args}; printf "%s" "$INSTALL_SOURCE"')
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == source
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        "--release --repo https://github.com/o/r",
+    ],
+)
+def test_parse_args_rejects_conflicting_sources(lib: Path, args: str) -> None:
+    """Conflicting source flags fail instead of silently picking one."""
+    r = run(lib, f"parse_args {args}")
+    assert r.returncode != 0
+    assert "cannot be combined" in r.stderr or "mutually exclusive" in r.stderr
+
+
+def test_parse_args_rejects_removed_pypi_flag(lib: Path) -> None:
+    """The upstream PyPI install path was removed; ``--pypi`` is unknown."""
+    r = run(lib, "parse_args --pypi")
+    assert r.returncode != 0
+    assert "Usage:" in r.stderr
+
+
+def test_install_from_release_installs_modelcloud_wheels(lib: Path, tmp_path: Path) -> None:
+    """The default path downloads the ModelCloud release and installs its wheels."""
+    fake_python = tmp_path / "python"
+    fake_python.write_text(
+        "#!/bin/sh\n"
+        'dest="$2"\n'
+        'printf "%s\\n" "0.24.0.dev0" > "$dest/version"\n'
+        'printf "wheel\\n" > "$dest/omnigent-0.24.0.dev0-py3-none-any.whl"\n'
+        'printf "wheel\\n" > "$dest/omnigent_client-0.24.0.dev0-py3-none-any.whl"\n'
+        'printf "wheel\\n" > "$dest/omnigent_ui_sdk-0.24.0.dev0-py3-none-any.whl"\n'
+    )
+    fake_python.chmod(0o755)
+    r = run(
+        lib,
+        f"""
+        uv() {{
+            case "$1 $2" in
+                'python find') printf '%s\\n' {shlex.quote(str(fake_python))};;
+                'tool install') printf 'arg=%s\\n' "$@";;
+                *) return 1;;
+            esac
+        }}
+        parse_args --no-databricks
+        normalize_repo_url
+        install_omnigent
+        """,
+    )
+    assert r.returncode == 0, r.stderr
+    args = [line[4:] for line in r.stdout.splitlines() if line.startswith("arg=")]
+    assert args[:9] == [
+        "tool",
+        "install",
+        "--force",
+        "--reinstall",
+        "-q",
+        "--link-mode",
+        "copy",
+        "--prerelease",
+        "allow",
+    ]
+    assert args[9] == "--python"
+    assert args[11] == "--find-links"
+    assert args[13] == "omnigent==0.24.0.dev0"
+    assert "ModelCloud release" in r.stdout
+
+
+def test_install_from_release_forwards_requested_version(lib: Path, tmp_path: Path) -> None:
+    """``--version`` is forwarded to the release resolver and pins the install."""
+    fake_python = tmp_path / "python"
+    log = tmp_path / "args.log"
+    fake_python.write_text(
+        "#!/bin/sh\n"
+        f"printf '%s\\n' \"$@\" > {shlex.quote(str(log))}\n"
+        'dest="$2"\n'
+        'printf "%s\\n" "$5" > "$dest/version"\n'
+    )
+    fake_python.chmod(0o755)
+    r = run(
+        lib,
+        f"""
+        uv() {{
+            case "$1 $2" in
+                'python find') printf '%s\\n' {shlex.quote(str(fake_python))};;
+                'tool install') printf 'arg=%s\\n' "$@";;
+                *) return 1;;
+            esac
+        }}
+        parse_args --no-databricks --version 0.24.0.dev0
+        normalize_repo_url
+        install_omnigent
+        """,
+    )
+    assert r.returncode == 0, r.stderr
+    assert log.read_text().splitlines()[4] == "0.24.0.dev0"
+    args = [line[4:] for line in r.stdout.splitlines() if line.startswith("arg=")]
+    assert args[-1] == "omnigent==0.24.0.dev0"

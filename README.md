@@ -86,8 +86,13 @@ verification coverage.
 One command installs Omnigent and everything it needs:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/omnigent-ai/omnigent/main/scripts/install_oss.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ModelCloud/omnigent/main/scripts/install_oss.sh | sh
 ```
+
+This fork's installer installs the newest prebuilt **ModelCloud** release from
+GitHub Releases (the `omnigent`, `omnigent-client` and `omnigent-ui-sdk` wheels,
+checksum-verified against the release's `SHA256SUMS`). Pass `--repo URL` to
+build from a git checkout instead.
 
 The installer includes Databricks support and installs the Databricks CLI
 alongside Omnigent, or reuses an existing CLI that supports workspace login.
@@ -99,7 +104,7 @@ Pass `--no-databricks` to omit them.
 Need an optional integration? Pass one or more extras to the installer:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/omnigent-ai/omnigent/main/scripts/install_oss.sh | sh -s -- --extra modal,e2b
+curl -fsSL https://raw.githubusercontent.com/ModelCloud/omnigent/main/scripts/install_oss.sh | sh -s -- --extra modal,e2b
 ```
 
 The Antigravity SDK extra conflicts with Databricks dependencies. Install it
@@ -118,43 +123,23 @@ Available user-facing extras include:
 <details>
 <summary>Prefer to install manually?</summary>
 
-Omnigent needs **Python 3.12+**. Install the `omnigent` package:
+Omnigent needs **Python 3.12+**. Download the three wheels from the
+[latest ModelCloud release](https://github.com/ModelCloud/omnigent/releases/latest)
+and install them together:
 
 ```bash
-uv tool install omnigent        # or: pip install "omnigent"
+gh release download --repo ModelCloud/omnigent --pattern '*.whl' --dir /tmp/omnigent-release
+uv tool install --find-links /tmp/omnigent-release "omnigent==<version>"
 ```
 
 Manual installs use the same extras syntax, for example:
 
 ```bash
-uv tool install "omnigent[databricks,modal]"
+uv tool install --find-links /tmp/omnigent-release "omnigent[databricks,modal]==<version>"
 ```
 
-Or with [Homebrew](https://github.com/omnigent-ai/homebrew-tap):
-
-```bash
-brew install omnigent-ai/tap/omnigent
-```
-
-For source builds on networks that require package mirrors, replace these example
-URLs with your mirrors:
-
-```bash
-HOMEBREW_PIP_INDEX_URL='https://pypi.example.com/simple' \
-HOMEBREW_CARGO_INDEX_URL='https://cargo.example.com/index/' \
-  brew install --build-from-source omnigent-ai/tap/omnigent
-```
-
-The PyPI setting also routes pip's isolated build dependencies through the mirror.
-The Cargo setting takes a sparse registry index URL ending in `/`, without the
-`sparse+` prefix. Both overrides are optional and do not affect prebuilt-bottle
-installs.
-
-Or install straight from the repo:
-
-```bash
-uv tool install -q --python 3.12 git+https://github.com/omnigent-ai/omnigent.git
-```
+Replace `<version>` with the version from the release tag (for example,
+`0.24.0.dev0`). The release's `SHA256SUMS` is available for verification.
 
 </details>
 
@@ -227,13 +212,13 @@ What is **not** available on Windows (use Linux/macOS, or WSL, for these):
 <details>
 <summary>Updating to a new release</summary>
 
-When a newer release is on PyPI, Omnigent shows a one-line notice (once per
-release) pointing here. To update:
+When a newer ModelCloud build is published, Omnigent shows a one-line notice
+(once per release) pointing here. To update:
 
 ```bash
 omni upgrade            # detects how you installed, drains & stops the local
-                        # server, then runs the matching upgrade command
-omni upgrade --check    # just report whether a newer release is available
+                        # server, then downloads the newest ModelCloud release
+omni upgrade --check    # just report whether a newer build is available
 ```
 
 `omni upgrade` waits for in-flight agent sessions to finish before stopping the
@@ -241,22 +226,14 @@ local server (pass `--force` to stop them immediately); the next `omni` command
 brings the server back up on the new version. Source checkouts update with
 `git pull` instead. Silence the notice with `OMNIGENT_NO_UPDATE_CHECK=1`.
 
-If a `uv tool` install fails to start a sandbox with a `mutable hard-link alias`
-error, reinstall its dependencies as copies. The check depends on the installed
-runtime layout, including installations made by older releases:
-
-```bash
-uv tool upgrade --reinstall --link-mode copy omnigent
-```
-
-The check queries your configured package index — honoring `UV_INDEX_URL` /
-`PIP_INDEX_URL` and your `uv.toml` / `pip.conf` (default PyPI), so private
-mirrors work out of the box; override with `OMNIGENT_INDEX_URL` if needed.
+The release channel is `ModelCloud/omnigent`. Override it for a mirror or
+staging fork with `OMNIGENT_ARTIFACT_REPO` (an `owner/repo` slug or a full
+GitHub URL).
 
 **Nightly builds.** Every night (about 04:30 UTC) the newest commit on `main`
 with green CI is tagged as a `vX.Y.Z.devYYYYMMDD` prerelease. Nightlies are git
-tags, not PyPI releases, so installing one builds from source and needs `git`,
-Node.js 22+, and `pnpm`:
+tags, so installing one builds from source and needs `git`, Node.js 22+, and
+`pnpm`:
 
 ```bash
 omni upgrade --nightly          # move onto the newest nightly
@@ -301,7 +278,7 @@ If the installed wheel is broken or `omnigent` is not on `PATH`, run the
 standalone script instead:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/omnigent-ai/omnigent/main/scripts/uninstall_oss.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ModelCloud/omnigent/main/scripts/uninstall_oss.sh | sh
 ```
 
 Add `--yes` to the standalone script to perform the previewed CLI cleanup.

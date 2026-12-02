@@ -37,7 +37,7 @@ const LOGIN_TIMEOUT_MS = 305000;
  * install instructions in the repo root README.
  */
 const INSTALL_COMMAND =
-  "curl -fsSL https://raw.githubusercontent.com/omnigent-ai/omnigent/main/scripts/install_oss.sh | sh";
+  "curl -fsSL https://raw.githubusercontent.com/ModelCloud/omnigent/main/scripts/install_oss.sh | sh";
 
 /**
  * Strip a trailing slash so URL comparisons survive the difference between
