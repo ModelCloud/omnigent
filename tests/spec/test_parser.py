@@ -1093,6 +1093,12 @@ def test_parse_skill_invalid_yaml_frontmatter_in_bundle_raises(
         parse(agent_dir)
 
 
+@pytest.fixture(autouse=True)
+def _builtin_skills_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin packaged skills off: these count exactly the skills they wrote."""
+    monkeypatch.setenv("OMNIGENT_BUILTIN_SKILLS", "0")
+
+
 def test_discover_host_skills_skips_invalid_yaml_frontmatter(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,

@@ -11,6 +11,16 @@ import pytest
 from omnigent.spec.skill_sources import SkillSourceContext, resolve_harness_skills
 
 
+@pytest.fixture(autouse=True)
+def _builtin_skills_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin packaged skills off; these tests assert plugin-skill namespacing only.
+
+    Packaged skills are on by default and would otherwise appear in every
+    discovered-skill map.
+    """
+    monkeypatch.setenv("OMNIGENT_BUILTIN_SKILLS", "0")
+
+
 def _skill(root: Path, name: str = "review", *, hidden: bool = False) -> Path:
     directory = root / name
     directory.mkdir(parents=True)

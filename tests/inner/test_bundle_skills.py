@@ -473,6 +473,12 @@ def test_claude_agents_skill_args_ignores_unloaded_bundle_claude_skills(
     }
 
 
+@pytest.fixture(autouse=True)
+def _builtin_skills_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin packaged skills off: these assert exact bundle/workspace discovery sets."""
+    monkeypatch.setenv("OMNIGENT_BUILTIN_SKILLS", "0")
+
+
 @pytest.mark.parametrize("workspace_is_bundle", [False, True])
 def test_claude_agents_skill_args_keeps_bundle_discovery_local(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workspace_is_bundle: bool

@@ -41,6 +41,12 @@ def test_injects_skill_into_empty_bundle(tmp_path: Path) -> None:
     assert (target / "SKILL.md").is_file(), "injected skill has no readable SKILL.md"
 
 
+@pytest.fixture(autouse=True)
+def _builtin_skills_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin packaged skills off: these assert the exact injected source list."""
+    monkeypatch.setenv("OMNIGENT_BUILTIN_SKILLS", "0")
+
+
 def test_injection_is_idempotent(tmp_path: Path) -> None:
     """Re-running on the same bundle neither raises nor duplicates."""
     _ensure_orchestrator_skills_in_bundle(tmp_path, None)
