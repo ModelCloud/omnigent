@@ -823,9 +823,9 @@ def codex_skill_sources(
     ``linked`` group into ``$CODEX_HOME/skills/``) and the slash-command
     menu's ``codex_host_skills`` provider, which lists both groups. The
     ``linked`` order is the agent's own ``<bundle>/skills/``, then the
-    host-installed Codex skills dir, then ``~/.agents/skills``: an earlier
-    source shadows a later skill of the same name. Only existing directories
-    are returned.
+    host-installed Codex skills dir, then ``~/.agents/skills``, then the
+    packaged built-in skills: an earlier source shadows a later skill of the
+    same name. Only existing directories are returned.
 
     :param bundle_dir: Materialized agent-bundle root, or ``None``.
     :param home: The user home directory (``Path.home()``); injected so
@@ -850,6 +850,11 @@ def codex_skill_sources(
     shared = home / ".agents" / "skills"
     if shared.is_dir():
         linked.append(shared)
+    # Packaged Omnigent skills last: an agent bundle or host skill of the same
+    # name always wins, but every session still sees them.
+    builtin = builtin_codex_skills_dir()
+    if builtin is not None:
+        linked.append(builtin)
     native: list[Path] = []
     if workspace is not None:
         # A home-directory workspace keeps ~/.agents/skills at its user-tier rank.
@@ -861,6 +866,22 @@ def codex_skill_sources(
             and os.path.realpath(skills) != user_tier
         ]
     return CodexSkillSources(linked=linked, native=native)
+
+
+def builtin_codex_skills_dir() -> Path | None:
+    """Return the skills shipped inside the installed ``omnigent`` package.
+
+    Thin alias over :func:`omnigent.spec.builtin_skills.builtin_skills_dir`
+    kept for callers that already import it from this module. The packaged
+    skills sit last in the ``linked`` group of :func:`codex_skill_sources` so an
+    agent bundle or host-installed skill of the same name always wins.
+
+    :returns: The packaged ``skills`` directory, or ``None`` when the
+        installation has none.
+    """
+    from omnigent.spec.builtin_skills import builtin_skills_dir
+
+    return builtin_skills_dir()
 
 
 def select_codex_skill_dirs(

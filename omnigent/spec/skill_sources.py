@@ -925,6 +925,27 @@ def select_claude_portable_skills(
     return selected
 
 
+def _builtin_host_skills(ctx: SkillSourceContext) -> list[SkillSpec]:
+    """
+    Skills shipped inside the installed ``omnigent`` package, lowest priority.
+
+    Appended after every host tier and plugin skill, so a same-named host skill
+    always wins. Honours ``skills_filter`` the way the generic walk does.
+
+    :param ctx: Discovery roots, user home and skill filter.
+    :returns: Parsed packaged skills, empty when switched off or absent.
+    """
+    from omnigent.spec.builtin_skills import builtin_skills_dir
+
+    builtin = builtin_skills_dir()
+    if builtin is None or ctx.skills_filter == "none":
+        return []
+    specs = _discover_skills(builtin)
+    if isinstance(ctx.skills_filter, list):
+        specs = [spec for spec in specs if skill_matches_names(spec, ctx.skills_filter)]
+    return specs
+
+
 def claude_host_skills(ctx: SkillSourceContext) -> list[SkillSpec]:
     """
     Claude host skills and commands plus enabled plugins.
@@ -952,7 +973,12 @@ def claude_host_skills(ctx: SkillSourceContext) -> list[SkillSpec]:
         )
     else:
         standalone = _generic_host_skills(ctx)
-    return standalone + _claude_plugin_skills(ctx)
+    out = standalone + _claude_plugin_skills(ctx)
+    # The SDK/generic walk already ends with the packaged skills; the native
+    # tier walk above does not, so append them here as the lowest-priority set.
+    if ctx.is_native:
+        out += _builtin_host_skills(ctx)
+    return out
 
 
 def codex_host_skills(ctx: SkillSourceContext) -> list[SkillSpec]:

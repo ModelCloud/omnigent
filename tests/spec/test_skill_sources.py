@@ -15,6 +15,19 @@ from omnigent.spec.skill_sources import (
 from omnigent.spec.types import AgentSpec, ToolGroupsConfig
 
 
+@pytest.fixture(autouse=True)
+def _builtin_skills_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin packaged skills off for the exact-list assertions in this module.
+
+    Packaged skills are on by default, so precedence/scoping tests would
+    otherwise have to repeat ``dev-scratch`` in every expected list.
+    ``test_builtin_skills_are_on_by_default_and_last`` and
+    ``test_builtin_skills_exclude_the_conditional_framework_pool`` clear the
+    variable to exercise the real default.
+    """
+    monkeypatch.setenv("OMNIGENT_BUILTIN_SKILLS", "0")
+
+
 def _write_skill(skills_dir: Path, name: str, *, user_invocable: bool | None = None) -> None:
     """
     Write a minimal ``<skills_dir>/<name>/SKILL.md`` with valid frontmatter.
@@ -144,6 +157,63 @@ def test_unknown_harness_falls_back_to_generic_host_walk(
 
     out = resolve_harness_skills(_ctx(workspace, home), "openai-agents")
     assert [s.name for s in out] == ["ws-skill"]
+
+
+def test_builtin_skills_are_on_by_default_and_last(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Packaged skills appear without configuration, and never shadow a host skill."""
+    home = tmp_path / "home"
+    monkeypatch.setattr("pathlib.Path.home", lambda: home)
+    workspace = tmp_path / "ws"
+    _write_skill(workspace / ".claude" / "skills", "ws-skill")
+
+    # No environment setup: an agent on a host with a scratch mount just works.
+    monkeypatch.delenv("OMNIGENT_BUILTIN_SKILLS", raising=False)
+    on = [s.name for s in resolve_harness_skills(_ctx(workspace, home), "openai-agents")]
+    assert on[0] == "ws-skill", "host skills must keep precedence"
+    assert "dev-scratch" in on
+
+    # Claude's native tier walk takes a different path to the same answer.
+    monkeypatch.setattr(Path, "home", lambda: home)
+    claude_ctx = _ctx(workspace, home)
+    claude_ctx = SkillSourceContext(
+        roots=claude_ctx.roots,
+        home=home,
+        skills_filter="all",
+        bundle_dir=None,
+        is_native=True,
+    )
+    claude = [s.name for s in resolve_harness_skills(claude_ctx, "claude-native")]
+    assert "dev-scratch" in claude
+    assert claude[-1] == "dev-scratch", "packaged skills must be lowest priority"
+
+    # The kill switch is the only way to opt out.
+    monkeypatch.setenv("OMNIGENT_BUILTIN_SKILLS", "0")
+    off = [s.name for s in resolve_harness_skills(_ctx(workspace, home), "openai-agents")]
+    assert off == ["ws-skill"]
+    claude_off = [s.name for s in resolve_harness_skills(claude_ctx, "claude-native")]
+    assert "dev-scratch" not in claude_off
+
+
+def test_builtin_skills_exclude_the_conditional_framework_pool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The framework pool is tool-group-gated, so it must not become always-on.
+
+    ``omnigent/resources/skills`` ships ``gadget``/``workflow``/``save-workflow``/
+    ``import-memory``, each offered only to an agent that has the matching tool
+    group. Scanning that directory as an unconditional host source would hand
+    every agent a skill for tools it may not have.
+    """
+    from omnigent.spec.builtin_skills import builtin_skills_dir
+
+    monkeypatch.delenv("OMNIGENT_BUILTIN_SKILLS", raising=False)
+    builtin = builtin_skills_dir()
+    assert builtin is not None
+    names = {p.name for p in builtin.iterdir() if p.is_dir()}
+    assert "dev-scratch" in names
+    assert names.isdisjoint({"gadget", "workflow", "save-workflow", "import-memory"})
 
 
 def test_none_harness_falls_back_to_generic_host_walk(

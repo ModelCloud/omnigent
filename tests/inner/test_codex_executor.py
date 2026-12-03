@@ -75,6 +75,20 @@ def _isolate_codex_config_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def _builtin_skills_disabled_for_source_assertions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pin packaged skills off for the exact-source-list assertions below.
+
+    Packaged skills are on by default, so the bundle/host precedence tests would
+    otherwise have to repeat ``dev-scratch`` in every expected list.
+    ``test_builtin_dev_scratch_skill_is_packaged_and_last`` exercises the real
+    default and the kill switch explicitly.
+    """
+    monkeypatch.setenv("OMNIGENT_BUILTIN_SKILLS", "0")
+
+
 def _run(coro):
     loop = asyncio.new_event_loop()
     try:
@@ -6461,6 +6475,40 @@ def test_codex_skill_sources_omits_absent_dirs(tmp_path: Path) -> None:
     (home / ".codex" / "skills").mkdir(parents=True)
     assert codex_skill_sources(None, home).linked == [home / ".codex" / "skills"]
     assert codex_skill_sources(tmp_path / "no-bundle", home).linked == [home / ".codex" / "skills"]
+
+
+def test_builtin_dev_scratch_skill_is_packaged_and_last(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Packaged skill is on by default, killable, and never shadows a host skill."""
+    from omnigent.inner.codex_executor import (
+        builtin_codex_skills_dir,
+        codex_skill_sources,
+        select_codex_skill_dirs,
+    )
+
+    # On by default: an agent on a host with a scratch mount needs no setup.
+    monkeypatch.delenv("OMNIGENT_BUILTIN_SKILLS", raising=False)
+    builtin = builtin_codex_skills_dir()
+    assert builtin is not None, "packaged skills directory is missing"
+    assert (builtin / "dev-scratch" / "SKILL.md").is_file()
+    assert codex_skill_sources(None, tmp_path / "home").linked == [builtin]
+
+    # The kill switch removes it again.
+    monkeypatch.setenv("OMNIGENT_BUILTIN_SKILLS", "0")
+    assert builtin_codex_skills_dir() is None
+    assert codex_skill_sources(None, tmp_path / "home").linked == []
+
+    monkeypatch.delenv("OMNIGENT_BUILTIN_SKILLS", raising=False)
+
+    # A host skill with the same name wins; the builtin stays last.
+    home = tmp_path / "home"
+    host = home / ".codex" / "skills" / "dev-scratch"
+    host.mkdir(parents=True)
+    (host / "SKILL.md").write_text("---\nname: dev-scratch\n---\n")
+    linked = codex_skill_sources(None, home).linked
+    assert linked[-1] == builtin
+    assert select_codex_skill_dirs("all", linked)["dev-scratch"] == host
 
 
 def test_clean_codex_env_honors_extra_allow(monkeypatch):
