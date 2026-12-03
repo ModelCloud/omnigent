@@ -2,12 +2,17 @@
 
 # Omnigent installer.
 #
-# Installs `omnigent[databricks]` from PyPI with uv and the Databricks CLI,
-# wires up PATH, and points you at first-run. The wheel bundles the web UI, so the
-# default install needs no Node/npm and runs no build.
+# Installs `omnigent[databricks]` with uv and the Databricks CLI, wires up PATH,
+# and points you at first-run. By default it installs the newest prebuilt
+# ModelCloud/omnigent GitHub release (the `omnigent`, `omnigent-client` and
+# `omnigent-ui-sdk` wheels, verified against the release's SHA256SUMS). The
+# wheels bundle the web UI, so the default install needs no Node/npm and runs
+# no build.
 #
 # Options:
-#   --version X   install a specific PyPI release (default: latest)
+#   --release     install the newest ModelCloud release (default)
+#   --version X   install a specific release version (or a full
+#                 omnigent-build-<version>-<sha> tag; default: latest)
 #   --repo URL    install from a git checkout instead (builds from source;
 #                 requires Node 22+/npm) — for development
 #   --extra NAME  install an optional-dependency extra (repeatable, or
@@ -23,7 +28,7 @@
 
 set -eu
 
-# Published PyPI package, the default install. --version pins a release.
+# Package name used for the ModelCloud release wheel.
 PACKAGE_NAME="omnigent"
 VERSION=
 # Databricks workspace login is included; --extra adds other integrations.
@@ -35,8 +40,15 @@ DATABRICKS_CLI_SHA256_LINUX_AMD64=5599f6a4c01535142cdb1aa16527ec68e6aa849bd7ce72
 DATABRICKS_CLI_SHA256_LINUX_ARM64=27440b096de110978ea8621ed936692bf88e6912ddadea810f7cac78850ceb02
 DATABRICKS_CLI_SHA256_DARWIN_AMD64=968946e53e0b197870931c34d103e2e4317002314db6e04a11495af2554415c3
 DATABRICKS_CLI_SHA256_DARWIN_ARM64=5c899a18bb280a33cb1814418fd1352a6a6e5487a2d9eb850c573114885c2f83
+# Install source: release (default) or source (--repo).
+INSTALL_SOURCE=release
+# ModelCloud artifact release channel. OMNIGENT_ARTIFACT_REPO overrides it for
+# mirrors/staging, matching omnigent.update_check.
+RELEASE_REPO="${OMNIGENT_ARTIFACT_REPO:-ModelCloud/omnigent}"
+RELEASE_TAG_PREFIX="omnigent-build-"
+RELEASE_TMP=
 # Set by --repo to install from a git checkout instead (development; builds
-# the web UI from source). Empty => install the published wheel from PyPI.
+# the web UI from source). Empty => install the ModelCloud release.
 REPO_URL=
 PYTHON_VERSION="3.12"
 INSTALL_URL=
@@ -51,6 +63,13 @@ MAGENTA=
 GREEN=
 YELLOW=
 RED=
+
+cleanup_release_tmp() {
+  if [ -n "$RELEASE_TMP" ] && [ -d "$RELEASE_TMP" ]; then
+    rm -rf "$RELEASE_TMP"
+  fi
+}
+trap cleanup_release_tmp 0 1 2 15
 
 use_terminal_ui() {
   [ -t 1 ] && [ "${TERM:-}" != "dumb" ]
@@ -86,7 +105,7 @@ print_banner() {
 }
 
 usage() {
-  printf 'Usage: install_oss.sh [--non-interactive] [--verbose] [--version X] [--repo URL] [--extra NAME] [--no-databricks]\n'
+  printf 'Usage: install_oss.sh [--release | --repo URL] [--non-interactive] [--verbose] [--version X] [--extra NAME] [--no-databricks]\n'
 }
 
 step() {
@@ -171,6 +190,8 @@ run_with_spinner() {
 }
 
 parse_args() {
+  REPO_REQUESTED=false
+  RELEASE_REQUESTED=false
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --non-interactive)
@@ -182,12 +203,16 @@ parse_args() {
       --no-databricks)
         INCLUDE_DATABRICKS=false
         ;;
+      --release)
+        RELEASE_REQUESTED=true
+        ;;
       --repo)
         if [ "$#" -lt 2 ]; then
           usage >&2
           exit 1
         fi
         REPO_URL="$2"
+        REPO_REQUESTED=true
         shift
         ;;
       --version)
@@ -219,6 +244,16 @@ parse_args() {
     esac
     shift
   done
+
+  if [ "$REPO_REQUESTED" = true ] && [ "$RELEASE_REQUESTED" = true ]; then
+    fail "--repo cannot be combined with --release."
+  fi
+  if [ "$REPO_REQUESTED" = true ]; then
+    INSTALL_SOURCE=source
+  elif [ "$RELEASE_REQUESTED" = true ]; then
+    INSTALL_SOURCE=release
+  fi
+
   if [ "$INCLUDE_DATABRICKS" = true ] && ! has_databricks_extra; then
     EXTRAS="databricks${EXTRAS:+,$EXTRAS}"
   fi
@@ -234,7 +269,7 @@ has_databricks_extra() {
 normalize_repo_url() {
   case "$REPO_URL" in
     "")
-      # No --repo: install the published wheel from PyPI (the default).
+      # No --repo: install the ModelCloud release.
       INSTALL_URL=
       return
       ;;
@@ -258,14 +293,14 @@ normalize_repo_url() {
   esac
 
   if [ -n "$VERSION" ]; then
-    fail "--version pins a PyPI release and cannot be combined with --repo (a git source install)."
+    fail "--version cannot be combined with --repo (a git source install)."
   fi
   verbose "Repository install URL: $INSTALL_URL"
 }
 
 # True only for a from-source git install (--repo): that path builds the web
-# UI with npm, so Node/npm are hard requirements. A default PyPI install pulls
-# the prebuilt wheel and needs neither.
+# UI with npm, so Node/npm are hard requirements. A release install
+# pulls a prebuilt wheel and needs neither.
 building_from_source() {
   [ -n "$INSTALL_URL" ]
 }
@@ -307,7 +342,7 @@ check_platform() {
 }
 
 # Hard prerequisites. uv is always required (it performs the install). git is
-# only needed for a from-source `--repo` install — a PyPI wheel install never
+# only needed for a from-source `--repo` install — a release wheel install never
 # touches git — so we check it only in that mode. The installer OFFERS to
 # install each with a trusted one-line installer rather than just failing.
 check_prerequisites() {
@@ -374,7 +409,7 @@ ensure_uv() {
 
 # ── Harness toolchain ────────────────────────────────────────────────
 #
-# Node 22+/npm power the Claude/Codex/Pi harnesses; the default PyPI install
+# Node 22+/npm power the Claude/Codex/Pi harnesses; the default release install
 # and the bare web UI don't need them, so a missing one is a warning here.
 # With --repo (source build) npm is required up front, so it becomes an error.
 
@@ -513,9 +548,197 @@ python_request() {
   fi
 }
 
+install_from_release() {
+  # Resolve and download the newest ModelCloud release's wheels, verify them
+  # against the release's SHA256SUMS, then install all three together. The
+  # sibling packages are unpublished, so they must come from the same release
+  # (the artifact channel described in omnigent/update_check.py).
+  extras_suffix="$1"
+  release_tmp="$(mktemp -d "${TMPDIR:-/tmp}/omnigent-release.XXXXXX")" ||
+    fail "Could not create a temporary directory for the release download."
+  RELEASE_TMP="$release_tmp"
+
+  # The helper needs a standard-library Python before uv creates the tool venv.
+  # ``uv python install`` makes that work on a fresh machine; the subsequent
+  # ``uv tool install --python`` would otherwise download the same interpreter.
+  step "Ensuring Python $PYTHON_VERSION is available"
+  uv python install "$(python_request)" >/dev/null 2>&1 || true
+  python_bin="$(uv python find "$(python_request)")" ||
+    fail "Could not find Python $PYTHON_VERSION via uv."
+
+  cat >"$release_tmp/fetch_release.py" <<'PY'
+"""Download and verify the newest ModelCloud/omnigent release wheels.
+
+Embedded in install_oss.sh so the curl|sh one-liner stays a single file. Uses
+only the standard library; uv supplies the interpreter.
+"""
+import hashlib
+import json
+import os
+import pathlib
+import sys
+import urllib.request
+
+DEST = pathlib.Path(sys.argv[1])
+REPO_RAW = sys.argv[2]
+TAG_PREFIX = sys.argv[3]
+WANT = sys.argv[4] if len(sys.argv) > 4 else ""
+DEFAULT_SLUG = "ModelCloud/omnigent"
+
+HEADERS = {
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "omnigent-installer",
+}
+token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+if token:
+    HEADERS["Authorization"] = f"Bearer {token}"
+
+
+def fetch_json(url):
+    request = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+def repo_slug(raw):
+    for prefix in ("https://github.com/", "http://github.com/", "git@github.com:"):
+        if raw.startswith(prefix):
+            raw = raw[len(prefix) :]
+            break
+    raw = raw.strip("/")
+    if raw.endswith(".git"):
+        raw = raw[: -len(".git")]
+    segments = [segment for segment in raw.split("/") if segment]
+    return "/".join(segments[:2]) if len(segments) >= 2 else DEFAULT_SLUG
+
+
+def parse_version(tag):
+    if not isinstance(tag, str) or not tag.startswith(TAG_PREFIX):
+        return None
+    version, sep, short_sha = tag[len(TAG_PREFIX) :].rpartition("-")
+    if not sep or not version or not short_sha:
+        return None
+    return version
+
+
+def usable(release):
+    assets = release.get("assets")
+    return isinstance(assets, list) and any(
+        isinstance(asset, dict)
+        and isinstance(asset.get("name"), str)
+        and asset["name"].endswith(".whl")
+        and asset["name"].startswith("omnigent-")
+        for asset in assets
+    )
+
+
+def download(url, path):
+    request = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(request, timeout=60) as response, path.open("wb") as handle:
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            handle.write(chunk)
+
+
+slug = repo_slug(REPO_RAW)
+api_url = f"https://api.github.com/repos/{slug}/releases"
+if WANT.startswith(TAG_PREFIX):
+    release = fetch_json(f"{api_url}/tags/{WANT}")
+else:
+    payload = fetch_json(f"{api_url}?per_page=100")
+    if not isinstance(payload, list):
+        raise SystemExit("GitHub returned an unexpected releases payload.")
+    releases = [
+        item
+        for item in payload
+        if isinstance(item, dict)
+        and not item.get("draft")
+        and not item.get("prerelease")
+        and parse_version(item.get("tag_name")) is not None
+        and usable(item)
+    ]
+    if WANT:
+        releases = [item for item in releases if parse_version(item["tag_name"]) == WANT]
+        if not releases:
+            raise SystemExit(f"No {slug} release found for version {WANT!r}.")
+    if not releases:
+        raise SystemExit(f"No installable {slug} release found.")
+    releases.sort(key=lambda item: item.get("published_at", ""), reverse=True)
+    release = releases[0]
+
+version = parse_version(release.get("tag_name"))
+if version is None:
+    raise SystemExit(f"Unexpected release tag: {release.get('tag_name')!r}.")
+
+assets = {
+    asset["name"]: asset["browser_download_url"]
+    for asset in release.get("assets", [])
+    if isinstance(asset, dict)
+    and isinstance(asset.get("name"), str)
+    and isinstance(asset.get("browser_download_url"), str)
+}
+wheels = sorted(
+    name
+    for name in assets
+    if name.endswith(".whl")
+    and (
+        name.startswith("omnigent-")
+        or name.startswith("omnigent_client-")
+        or name.startswith("omnigent_ui_sdk-")
+    )
+)
+if not wheels:
+    raise SystemExit(f"Release {release.get('tag_name')} has no wheels.")
+required = ["SHA256SUMS", *wheels]
+missing = [name for name in required if name not in assets]
+if missing:
+    raise SystemExit(
+        f"Release {release.get('tag_name')} is missing assets: {', '.join(missing)}."
+    )
+
+for name in required:
+    download(assets[name], DEST / name)
+
+sums = {}
+for line in (DEST / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+    parts = line.split()
+    if len(parts) == 2:
+        sums[parts[1].lstrip("*")] = parts[0]
+for name in wheels:
+    digest = hashlib.sha256((DEST / name).read_bytes()).hexdigest()
+    if sums.get(name) != digest:
+        raise SystemExit(f"Checksum mismatch for {name}.")
+
+(DEST / "version").write_text(version, encoding="utf-8")
+print(f"Downloaded {release.get('tag_name')}: {len(wheels)} wheels verified.")
+PY
+
+  if ! run_with_spinner "download ModelCloud release" \
+    "$python_bin" "$release_tmp/fetch_release.py" \
+    "$release_tmp" "$RELEASE_REPO" "$RELEASE_TAG_PREFIX" "$VERSION"; then
+    fail "Could not download the ModelCloud release. Check access to github.com, or rerun with --repo (source)."
+  fi
+
+  release_version="$(cat "$release_tmp/version" 2>/dev/null || true)"
+  if [ -z "$release_version" ]; then
+    fail "The ModelCloud release download did not report a version."
+  fi
+
+  target="${PACKAGE_NAME}${extras_suffix}==${release_version}"
+  step "Installing Omnigent $release_version from the ModelCloud release${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
+  run_with_spinner "uv tool install" \
+    uv tool install --force --reinstall -q --link-mode copy --prerelease allow \
+    --python "$(python_request)" --find-links "$release_tmp" "$target"
+  rm -rf "$release_tmp"
+  RELEASE_TMP=
+}
+
 install_omnigent() {
-  # PyPI wheels bundle the web UI; --repo builds it from source with npm.
-  # Extras apply to every install mode, including Databricks by default.
+  # The default is the ModelCloud release; --repo builds from source with npm.
+  # Extras apply to every mode, including Databricks by default.
   extras_suffix=
   if [ -n "$EXTRAS" ]; then
     extras_suffix="[$EXTRAS]"
@@ -530,16 +753,12 @@ install_omnigent() {
       target="$INSTALL_URL"
     fi
     step "Installing Omnigent from source${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
-  elif [ -n "$VERSION" ]; then
-    target="${PACKAGE_NAME}${extras_suffix}==${VERSION}"
-    step "Installing Omnigent $VERSION${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
-  else
-    target="${PACKAGE_NAME}${extras_suffix}"
-    step "Installing Omnigent${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
+    # --reinstall replaces existing hard-linked packages with private copies.
+    # -q hides uv's executable summary (the package also ships an `omni` alias).
+    run_with_spinner "uv tool install" uv tool install --force --reinstall -q --link-mode copy --python "$(python_request)" "$target"
+    return
   fi
-  # --reinstall replaces existing hard-linked packages with private copies.
-  # -q hides uv's executable summary (the package also ships an `omni` alias).
-  run_with_spinner "uv tool install" uv tool install --force --reinstall -q --link-mode copy --python "$(python_request)" "$target"
+  install_from_release "$extras_suffix"
 }
 
 install_databricks_cli() (
