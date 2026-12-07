@@ -177,6 +177,14 @@ def test_switch_to_deepseek_v41_guards_inherited_effort() -> None:
     assert effort_for_model_switch("xhigh", "deepseek/deepseek-v4.1-flash-1017") == "high"
 
 
+def test_switch_to_local_deepseek_v41_defaults_to_low() -> None:
+    """The local endpoint's own default is Low; hosted variants stay High."""
+    assert effort_for_model_switch(None, "DS v4.1 Flash 1017") == "low"
+    assert effort_for_model_switch(None, "DeepSeek-V4.1-Flash-1017") == "high"
+    # An explicit unsupported request still clamps up, not down.
+    assert effort_for_model_switch("xhigh", "DS v4.1 Flash 1017") == "high"
+
+
 # ── Deployment-configurable effort caps ────────────────────────────────────
 #
 # The GLM ceiling above is one gateway's probed fact, not a property of the
