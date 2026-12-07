@@ -41,6 +41,32 @@ def test_local_provider_inherits_tools_on_continuation(tmp_path: Path) -> None:
     assert provider["inherits_tools_on_continuation"] is True
 
 
+def test_deepseek_flash_defaults_low_on_local_and_high_on_hosted(tmp_path: Path) -> None:
+    """DeepSeek v4.1 Flash defaults to Low locally, High on every hosted provider."""
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        "[model_providers.multidex]\n"
+        'base_url = "http://127.0.0.1:2120/v1"\n'
+        'experimental_bearer_token = "test-token"\n'
+        'wire_api = "responses"\n'
+        "requires_openai_auth = false\n"
+        "\n[model_providers.wafer]\n"
+        'base_url = "https://us.pass.wafer.ai/v1"\n'
+        'experimental_bearer_token = "test-token"\n',
+        encoding="utf-8",
+    )
+    models_path = tmp_path / "models.toml"
+    models_path.write_text(
+        '[models."DS v4.1 Flash 1017"]\nprovider = "multidex"\n', encoding="utf-8"
+    )
+    config = load_multidex_config(config_path, models_path=models_path)
+
+    by_provider = {row["providerId"]: row for row in with_multidex_model_picker_row([], config)}
+
+    assert by_provider["multidex"]["defaultReasoningEffort"] == "low"
+    assert by_provider["wafer"]["defaultReasoningEffort"] == "high"
+
+
 def test_wafer_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) -> None:
     config_path = tmp_path / "config.toml"
     config_path.write_text(

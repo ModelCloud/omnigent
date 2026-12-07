@@ -206,10 +206,27 @@ def _deepseek_v41_keys() -> frozenset[str]:
 
 _DEEPSEEK_V41_UNSUPPORTED = frozenset({"minimal", "medium", "xhigh", "ultra"})
 
+#: The local MultiDex endpoint's DeepSeek slug in ``_bare_model`` spelling.
+#: Its own default is Low (the on-box arm is the cheapest and fastest); the
+#: hosted DeepSeek variants keep High.
+_DEEPSEEK_V41_LOCAL_KEY = "ds v4-1 flash 1017"
+
 
 def _default_effort_fallback() -> Mapping[str, str]:
     """Bare model → effort sent when the requested one is barred."""
     return {"glm-5-2": "medium", **dict.fromkeys(_deepseek_v41_keys(), "high")}
+
+
+def _default_effort_switch_defaults() -> Mapping[str, str]:
+    """Bare model → effort a switch sends when the caller requested none.
+
+    Only models whose own default differs from :func:`_default_effort_fallback`
+    appear here; every other model keeps using the fallback guard. The split
+    matters: the fallback answers "the caller asked for something this model
+    rejects", where a high rung is the right guess, while this table answers
+    "the caller asked for nothing", which is the model's own default.
+    """
+    return {_DEEPSEEK_V41_LOCAL_KEY: "low"}
 
 
 def _default_effort_unsupported() -> Mapping[str, frozenset[str]]:
@@ -225,16 +242,19 @@ class ModelEffortCaps:
     """Per-model effort ceilings a deployment's gateway imposes.
 
     :param fallback: Bare model id → the effort to use when the requested one
-        is barred. Also the effort a switch onto that model sends when the
-        caller asked for none.
+        is barred.
     :param unsupported: Bare model id → the efforts that model's backend
         rejects outright.
+    :param switch_default: Bare model id → the effort a switch onto that model
+        sends when the caller asked for none, when it differs from
+        :paramref:`fallback`. Unlisted models inherit ``fallback``.
     """
 
     # default_factory, not default: a mapping is unhashable and dataclasses
     # rejects an unhashable default outright.
     fallback: Mapping[str, str] = field(default_factory=_default_effort_fallback)
     unsupported: Mapping[str, frozenset[str]] = field(default_factory=_default_effort_unsupported)
+    switch_default: Mapping[str, str] = field(default_factory=_default_effort_switch_defaults)
 
 
 _default_caps_cache: ModelEffortCaps | None = None
@@ -317,8 +337,13 @@ def effort_for_model_switch(
     Like :func:`clamp_effort_for_model` for an explicit *effort*. When *effort*
     is ``None`` (no effort requested), a model that caps its ladder still needs
     guarding, because the switched-to thread inherits the config's default
-    (which may be too high): return that model's fallback so the live turn does
-    not 400. A model with no cap and no requested effort returns ``None``.
+    (which may be too high): return that model's own default so the live turn
+    does not 400. A model with no cap and no requested effort returns ``None``.
+
+    The no-effort answer comes from :attr:`ModelEffortCaps.switch_default` when
+    it names the model, and otherwise from ``fallback``. That lets the local
+    DeepSeek endpoint default to ``low`` while its hosted variants stay ``high``
+    and an explicitly unsupported request still clamps to ``high``.
 
     :param caps: Effort ceilings to clamp against; ``None`` uses this
         deployment's (see :func:`model_effort_caps`).
@@ -327,7 +352,9 @@ def effort_for_model_switch(
         return clamp_effort_for_model(effort, model, caps=caps)
     if model is None:
         return None
-    return model_effort_caps(caps).fallback.get(_bare_model(model))
+    resolved = model_effort_caps(caps)
+    key = _bare_model(model)
+    return resolved.switch_default.get(key, resolved.fallback.get(key))
 
 
 def validate_effort(effort: object, provider: str, supported: Iterable[str]) -> str | None:

@@ -50,6 +50,14 @@ DEEPINFRA_AUTO_MODEL, DEEPINFRA_FLEX_MODEL, DEEPINFRA_PRIORITY_MODEL = (
 )
 DEEPINFRA_VARIANT_LABELS = {"auto": "Auto", "flex": "Flex", "priority": "Priority"}
 DEEPSEEK_MODEL_LABEL = "DeepSeek v4.1 Flash"
+#: The provider id of MultiDex's own on-box endpoint.
+DEEPSEEK_LOCAL_PROVIDER = "multidex"
+#: Default reasoning for DeepSeek v4.1 Flash on the local endpoint. The on-box
+#: model is the cheapest and lowest-latency arm, so a lighter default keeps
+#: interactive turns snappy; users can still raise it per session.
+DEEPSEEK_LOCAL_DEFAULT_EFFORT = "low"
+#: Default reasoning for every hosted DeepSeek v4.1 Flash provider.
+DEEPSEEK_HOSTED_DEFAULT_EFFORT = "high"
 DEEPSEEK_SELECTOR_MODELS = {
     MULTIDEX_MODEL: ("multidex", "regular"),
     WAFER_MODEL: ("wafer", "regular"),
@@ -64,6 +72,25 @@ DEEPSEEK_SELECTOR_MODELS = {
         )
     },
 }
+
+
+def deepseek_default_reasoning_effort(provider: str | None) -> str:
+    """Default reasoning effort for a DeepSeek v4.1 Flash picker row.
+
+    The local MultiDex endpoint answers fastest and cheapest, so it defaults to
+    ``low``; every hosted provider (OpenRouter, Lithos, Wafer, DeepInfra, or a
+    user-declared custom provider) defaults to ``high`` for deeper reasoning.
+    This only seeds the picker's default — an explicit per-session effort always
+    wins.
+
+    :param provider: The row's provider id, e.g. ``"multidex"``.
+    :returns: ``"low"`` for the local endpoint, else ``"high"``.
+    """
+    if provider == DEEPSEEK_LOCAL_PROVIDER:
+        return DEEPSEEK_LOCAL_DEFAULT_EFFORT
+    return DEEPSEEK_HOSTED_DEFAULT_EFFORT
+
+
 MULTIDEX_RUNTIME_CAPABILITIES_FILE = "multidex-runtime-capabilities.json"
 # MultiDex rejects any other non-default field on its built-in gateway
 # providers (``openrouter``, ``lithos``). An unsupported key aborts the whole
@@ -154,7 +181,7 @@ def multidex_model_picker_row(
         row["speed"] = 1.1
     row.update(
         {
-            "defaultReasoningEffort": "high",
+            "defaultReasoningEffort": deepseek_default_reasoning_effort(model.provider),
             "supportedReasoningEfforts": [
                 {
                     "reasoningEffort": "none",
@@ -232,7 +259,8 @@ def with_multidex_model_picker_row(
                     row.setdefault(key, value)
         if family == "ds-v4.1-flash-1017":
             # Host catalogs from older MultiDex builds may still say Max.
-            row["defaultReasoningEffort"] = "high"
+            # Local defaults to Low; every hosted provider defaults to High.
+            row["defaultReasoningEffort"] = deepseek_default_reasoning_effort(item.provider)
         if item.model == MULTIDEX_MODEL:
             row["isDefault"] = True
         if family == "ds-v4.1-flash-1017":
@@ -270,7 +298,7 @@ def with_multidex_model_picker_row(
                 row["speed"] = 1.0
             elif model_id == DEEPINFRA_PRIORITY_MODEL:
                 row["speed"] = 1.1
-            row["defaultReasoningEffort"] = "high"
+            row["defaultReasoningEffort"] = deepseek_default_reasoning_effort(provider)
     if any(row.get("isDefault") is True for row in registered_rows):
         for row in remaining_rows:
             row.pop("isDefault", None)
