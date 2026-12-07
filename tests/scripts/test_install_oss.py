@@ -776,20 +776,17 @@ def _load_release_helper(tmp_path: Path):
     return module
 
 
-def _release_payload(
-    manifest_name: str | None, *, include_digests: bool = False
-) -> tuple[list[dict], dict[str, bytes]]:
+def _release_payload(manifest_name: str | None) -> tuple[list[dict], dict[str, bytes]]:
     """Build a GitHub releases payload and the bytes its assets serve."""
     contents = {name: f"wheel:{name}".encode() for name in _WHEELS}
     assets = []
     for name in _WHEELS:
-        asset = {
-            "name": name,
-            "browser_download_url": f"https://example.invalid/{name}",
-        }
-        if include_digests:
-            asset["digest"] = "sha256:" + hashlib.sha256(contents[name]).hexdigest()
-        assets.append(asset)
+        assets.append(
+            {
+                "name": name,
+                "browser_download_url": f"https://example.invalid/{name}",
+            }
+        )
     if manifest_name is not None:
         contents[manifest_name] = "".join(
             f"{hashlib.sha256(contents[name]).hexdigest()}  {name}\n" for name in _WHEELS
@@ -852,14 +849,21 @@ def test_release_helper_accepts_checksum_manifest_variants(
     }
 
 
-def test_release_helper_falls_back_to_asset_digests(
+def test_release_helper_requires_checksum_manifest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A release without a manifest still verifies via GitHub's asset digests."""
-    payload, contents = _release_payload(None, include_digests=True)
-    dest = _run_release_helper(tmp_path, monkeypatch, payload, contents, manifest_name=None)
-    assert (dest / "version").read_text() == "0.24.0.dev0"
-    assert {path.name for path in dest.iterdir()} == {*_WHEELS, "version"}
+    """A release with neither manifest name fails before downloading wheels."""
+    payload, contents = _release_payload(None)
+    helper = _load_release_helper(tmp_path)
+    monkeypatch.setattr(helper, "fetch_json", lambda url: payload)
+    monkeypatch.setattr(
+        helper, "download", lambda url, path: path.write_bytes(contents[path.name])
+    )
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    with pytest.raises(SystemExit, match="missing assets: SHA256SUMS"):
+        helper.main(dest, "acme/omnigent", "omnigent-build-", "")
+    assert list(dest.iterdir()) == []
 
 
 def test_release_helper_rejects_checksum_mismatch(

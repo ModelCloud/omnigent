@@ -694,21 +694,13 @@ def main(dest, repo_raw, tag_prefix, want):
     if version is None:
         raise SystemExit(f"Unexpected release tag: {release.get('tag_name')!r}.")
 
-    assets = {}
-    for asset in release.get("assets", []):
-        if not isinstance(asset, dict):
-            continue
-        name = asset.get("name")
-        url = asset.get("browser_download_url")
-        if not isinstance(name, str) or not isinstance(url, str):
-            continue
-        digest = asset.get("digest")
-        assets[name] = {
-            "url": url,
-            "sha256": digest[len("sha256:") :]
-            if isinstance(digest, str) and digest.startswith("sha256:")
-            else None,
-        }
+    assets = {
+        asset["name"]: asset["browser_download_url"]
+        for asset in release.get("assets", [])
+        if isinstance(asset, dict)
+        and isinstance(asset.get("name"), str)
+        and isinstance(asset.get("browser_download_url"), str)
+    }
 
     wheels = sorted(
         name
@@ -723,22 +715,17 @@ def main(dest, repo_raw, tag_prefix, want):
     if not wheels:
         raise SystemExit(f"Release {release.get('tag_name')} has no wheels.")
 
-    for name in wheels:
-        download(assets[name]["url"], dest / name)
-
-    sums = {}
     manifest = manifest_name(assets)
-    if manifest is not None:
-        download(assets[manifest]["url"], dest / manifest)
-        sums = parse_sums((dest / manifest).read_text(encoding="utf-8"))
-    for name in wheels:
-        if name not in sums and assets[name]["sha256"]:
-            sums[name] = assets[name]["sha256"]
-    unchecked = [name for name in wheels if name not in sums]
-    if unchecked:
+    if manifest is None:
         raise SystemExit(
-            f"Release {release.get('tag_name')} has no checksums for: {', '.join(unchecked)}."
+            f"Release {release.get('tag_name')} is missing assets: "
+            "SHA256SUMS (or SHA256SUMS.txt)."
         )
+
+    for name in [manifest, *wheels]:
+        download(assets[name], dest / name)
+
+    sums = parse_sums((dest / manifest).read_text(encoding="utf-8"))
     for name in wheels:
         digest = hashlib.sha256((dest / name).read_bytes()).hexdigest()
         if sums.get(name) != digest:
