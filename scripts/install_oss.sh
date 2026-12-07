@@ -579,11 +579,11 @@ import pathlib
 import sys
 import urllib.request
 
-DEST = pathlib.Path(sys.argv[1])
-REPO_RAW = sys.argv[2]
-TAG_PREFIX = sys.argv[3]
-WANT = sys.argv[4] if len(sys.argv) > 4 else ""
 DEFAULT_SLUG = "ModelCloud/omnigent"
+# The release workflow writes ``SHA256SUMS``; manual releases have shipped the
+# same manifest as ``SHA256SUMS.txt``. Accept either rather than failing the
+# install over the extension.
+MANIFEST_NAMES = ("SHA256SUMS", "SHA256SUMS.txt")
 
 HEADERS = {
     "Accept": "application/vnd.github+json",
@@ -613,10 +613,10 @@ def repo_slug(raw):
     return "/".join(segments[:2]) if len(segments) >= 2 else DEFAULT_SLUG
 
 
-def parse_version(tag):
-    if not isinstance(tag, str) or not tag.startswith(TAG_PREFIX):
+def parse_version(tag, tag_prefix):
+    if not isinstance(tag, str) or not tag.startswith(tag_prefix):
         return None
-    version, sep, short_sha = tag[len(TAG_PREFIX) :].rpartition("-")
+    version, sep, short_sha = tag[len(tag_prefix) :].rpartition("-")
     if not sep or not version or not short_sha:
         return None
     return version
@@ -643,77 +643,118 @@ def download(url, path):
             handle.write(chunk)
 
 
-slug = repo_slug(REPO_RAW)
-api_url = f"https://api.github.com/repos/{slug}/releases"
-if WANT.startswith(TAG_PREFIX):
-    release = fetch_json(f"{api_url}/tags/{WANT}")
-else:
-    payload = fetch_json(f"{api_url}?per_page=100")
-    if not isinstance(payload, list):
-        raise SystemExit("GitHub returned an unexpected releases payload.")
-    releases = [
-        item
-        for item in payload
-        if isinstance(item, dict)
-        and not item.get("draft")
-        and not item.get("prerelease")
-        and parse_version(item.get("tag_name")) is not None
-        and usable(item)
-    ]
-    if WANT:
-        releases = [item for item in releases if parse_version(item["tag_name"]) == WANT]
+def manifest_name(assets):
+    for name in MANIFEST_NAMES:
+        if name in assets:
+            return name
+    return None
+
+
+def parse_sums(text):
+    sums = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            sums[parts[1].lstrip("*")] = parts[0]
+    return sums
+
+
+def main(dest, repo_raw, tag_prefix, want):
+    slug = repo_slug(repo_raw)
+    api_url = f"https://api.github.com/repos/{slug}/releases"
+    if want.startswith(tag_prefix):
+        release = fetch_json(f"{api_url}/tags/{want}")
+    else:
+        payload = fetch_json(f"{api_url}?per_page=100")
+        if not isinstance(payload, list):
+            raise SystemExit("GitHub returned an unexpected releases payload.")
+        releases = [
+            item
+            for item in payload
+            if isinstance(item, dict)
+            and not item.get("draft")
+            and not item.get("prerelease")
+            and parse_version(item.get("tag_name"), tag_prefix) is not None
+            and usable(item)
+        ]
+        if want:
+            releases = [
+                item
+                for item in releases
+                if parse_version(item["tag_name"], tag_prefix) == want
+            ]
+            if not releases:
+                raise SystemExit(f"No {slug} release found for version {want!r}.")
         if not releases:
-            raise SystemExit(f"No {slug} release found for version {WANT!r}.")
-    if not releases:
-        raise SystemExit(f"No installable {slug} release found.")
-    releases.sort(key=lambda item: item.get("published_at", ""), reverse=True)
-    release = releases[0]
+            raise SystemExit(f"No installable {slug} release found.")
+        releases.sort(key=lambda item: item.get("published_at", ""), reverse=True)
+        release = releases[0]
 
-version = parse_version(release.get("tag_name"))
-if version is None:
-    raise SystemExit(f"Unexpected release tag: {release.get('tag_name')!r}.")
+    version = parse_version(release.get("tag_name"), tag_prefix)
+    if version is None:
+        raise SystemExit(f"Unexpected release tag: {release.get('tag_name')!r}.")
 
-assets = {
-    asset["name"]: asset["browser_download_url"]
-    for asset in release.get("assets", [])
-    if isinstance(asset, dict)
-    and isinstance(asset.get("name"), str)
-    and isinstance(asset.get("browser_download_url"), str)
-}
-wheels = sorted(
-    name
-    for name in assets
-    if name.endswith(".whl")
-    and (
-        name.startswith("omnigent-")
-        or name.startswith("omnigent_client-")
-        or name.startswith("omnigent_ui_sdk-")
+    assets = {}
+    for asset in release.get("assets", []):
+        if not isinstance(asset, dict):
+            continue
+        name = asset.get("name")
+        url = asset.get("browser_download_url")
+        if not isinstance(name, str) or not isinstance(url, str):
+            continue
+        digest = asset.get("digest")
+        assets[name] = {
+            "url": url,
+            "sha256": digest[len("sha256:") :]
+            if isinstance(digest, str) and digest.startswith("sha256:")
+            else None,
+        }
+
+    wheels = sorted(
+        name
+        for name in assets
+        if name.endswith(".whl")
+        and (
+            name.startswith("omnigent-")
+            or name.startswith("omnigent_client-")
+            or name.startswith("omnigent_ui_sdk-")
+        )
     )
-)
-if not wheels:
-    raise SystemExit(f"Release {release.get('tag_name')} has no wheels.")
-required = ["SHA256SUMS", *wheels]
-missing = [name for name in required if name not in assets]
-if missing:
-    raise SystemExit(
-        f"Release {release.get('tag_name')} is missing assets: {', '.join(missing)}."
+    if not wheels:
+        raise SystemExit(f"Release {release.get('tag_name')} has no wheels.")
+
+    for name in wheels:
+        download(assets[name]["url"], dest / name)
+
+    sums = {}
+    manifest = manifest_name(assets)
+    if manifest is not None:
+        download(assets[manifest]["url"], dest / manifest)
+        sums = parse_sums((dest / manifest).read_text(encoding="utf-8"))
+    for name in wheels:
+        if name not in sums and assets[name]["sha256"]:
+            sums[name] = assets[name]["sha256"]
+    unchecked = [name for name in wheels if name not in sums]
+    if unchecked:
+        raise SystemExit(
+            f"Release {release.get('tag_name')} has no checksums for: {', '.join(unchecked)}."
+        )
+    for name in wheels:
+        digest = hashlib.sha256((dest / name).read_bytes()).hexdigest()
+        if sums.get(name) != digest:
+            raise SystemExit(f"Checksum mismatch for {name}.")
+
+    (dest / "version").write_text(version, encoding="utf-8")
+    print(f"Downloaded {release.get('tag_name')}: {len(wheels)} wheels verified.")
+
+
+if __name__ == "__main__":
+    main(
+        pathlib.Path(sys.argv[1]),
+        sys.argv[2],
+        sys.argv[3],
+        sys.argv[4] if len(sys.argv) > 4 else "",
     )
-
-for name in required:
-    download(assets[name], DEST / name)
-
-sums = {}
-for line in (DEST / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
-    parts = line.split()
-    if len(parts) == 2:
-        sums[parts[1].lstrip("*")] = parts[0]
-for name in wheels:
-    digest = hashlib.sha256((DEST / name).read_bytes()).hexdigest()
-    if sums.get(name) != digest:
-        raise SystemExit(f"Checksum mismatch for {name}.")
-
-(DEST / "version").write_text(version, encoding="utf-8")
-print(f"Downloaded {release.get('tag_name')}: {len(wheels)} wheels verified.")
 PY
 
   if ! run_with_spinner "download ModelCloud release" \

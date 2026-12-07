@@ -91,7 +91,7 @@ curl -fsSL https://raw.githubusercontent.com/ModelCloud/omnigent/main/scripts/in
 
 This fork's installer installs the newest prebuilt **ModelCloud** release from
 GitHub Releases (the `omnigent`, `omnigent-client` and `omnigent-ui-sdk` wheels,
-checksum-verified against the release's `SHA256SUMS`). Pass `--repo URL` to
+checksum-verified against the release's checksum manifest). Pass `--repo URL` to
 build from a git checkout instead.
 
 The installer includes Databricks support and installs the Databricks CLI
@@ -139,7 +139,8 @@ uv tool install --find-links /tmp/omnigent-release "omnigent[databricks,modal]==
 ```
 
 Replace `<version>` with the version from the release tag (for example,
-`0.24.0.dev0`). The release's `SHA256SUMS` is available for verification.
+`0.24.0.dev0`). The release's `SHA256SUMS` (or `SHA256SUMS.txt` on manually
+published builds) is available for verification.
 
 </details>
 

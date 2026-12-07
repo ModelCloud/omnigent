@@ -16,6 +16,7 @@ package-manager probe is driven by putting fake executables on ``PATH``.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import os
 import shlex
 import shutil
@@ -747,3 +748,134 @@ def test_install_from_release_forwards_requested_version(lib: Path, tmp_path: Pa
     assert log.read_text().splitlines()[4] == "0.24.0.dev0"
     args = [line[4:] for line in r.stdout.splitlines() if line.startswith("arg=")]
     assert args[-1] == "omnigent==0.24.0.dev0"
+
+
+_WHEELS = (
+    "omnigent-0.24.0.dev0-py3-none-any.whl",
+    "omnigent_client-0.24.0.dev0-py3-none-any.whl",
+    "omnigent_ui_sdk-0.24.0.dev0-py3-none-any.whl",
+)
+
+
+def _load_release_helper(tmp_path: Path):
+    """Load the Python helper embedded in ``install_from_release``.
+
+    The helper is a heredoc so the curl|sh one-liner stays a single file. Pull
+    it out and import it to exercise the release-asset rules without a network.
+    """
+    text = INSTALLER.read_text()
+    marker = "cat >\"$release_tmp/fetch_release.py\" <<'PY'\n"
+    start = text.index(marker) + len(marker)
+    end = text.index("\nPY\n", start)
+    helper_path = tmp_path / "fetch_release.py"
+    helper_path.write_text(text[start:end] + "\n")
+    spec = importlib.util.spec_from_file_location("fetch_release", helper_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _release_payload(
+    manifest_name: str | None, *, include_digests: bool = False
+) -> tuple[list[dict], dict[str, bytes]]:
+    """Build a GitHub releases payload and the bytes its assets serve."""
+    contents = {name: f"wheel:{name}".encode() for name in _WHEELS}
+    assets = []
+    for name in _WHEELS:
+        asset = {
+            "name": name,
+            "browser_download_url": f"https://example.invalid/{name}",
+        }
+        if include_digests:
+            asset["digest"] = "sha256:" + hashlib.sha256(contents[name]).hexdigest()
+        assets.append(asset)
+    if manifest_name is not None:
+        contents[manifest_name] = "".join(
+            f"{hashlib.sha256(contents[name]).hexdigest()}  {name}\n" for name in _WHEELS
+        ).encode()
+        assets.append(
+            {
+                "name": manifest_name,
+                "browser_download_url": f"https://example.invalid/{manifest_name}",
+            }
+        )
+    payload = [
+        {
+            "tag_name": "omnigent-build-0.24.0.dev0-abcdef123",
+            "draft": False,
+            "prerelease": False,
+            "published_at": "2026-12-07T00:00:00Z",
+            "assets": assets,
+        }
+    ]
+    return payload, contents
+
+
+def _run_release_helper(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    payload: list[dict],
+    contents: dict[str, bytes],
+    *,
+    manifest_name: str | None,
+) -> Path:
+    helper = _load_release_helper(tmp_path)
+    monkeypatch.setattr(helper, "fetch_json", lambda url: payload)
+
+    def fake_download(url: str, path: Path) -> None:
+        path.write_bytes(contents[path.name])
+
+    monkeypatch.setattr(helper, "download", fake_download)
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    helper.main(dest, "acme/omnigent", "omnigent-build-", "")
+    if manifest_name is not None:
+        assert (dest / manifest_name).is_file()
+    return dest
+
+
+@pytest.mark.parametrize("manifest_name", ["SHA256SUMS", "SHA256SUMS.txt"])
+def test_release_helper_accepts_checksum_manifest_variants(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest_name: str
+) -> None:
+    """Both the workflow's ``SHA256SUMS`` and manual ``SHA256SUMS.txt`` verify."""
+    payload, contents = _release_payload(manifest_name)
+    dest = _run_release_helper(
+        tmp_path, monkeypatch, payload, contents, manifest_name=manifest_name
+    )
+    assert (dest / "version").read_text() == "0.24.0.dev0"
+    assert {path.name for path in dest.iterdir()} == {
+        *_WHEELS,
+        manifest_name,
+        "version",
+    }
+
+
+def test_release_helper_falls_back_to_asset_digests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A release without a manifest still verifies via GitHub's asset digests."""
+    payload, contents = _release_payload(None, include_digests=True)
+    dest = _run_release_helper(tmp_path, monkeypatch, payload, contents, manifest_name=None)
+    assert (dest / "version").read_text() == "0.24.0.dev0"
+    assert {path.name for path in dest.iterdir()} == {*_WHEELS, "version"}
+
+
+def test_release_helper_rejects_checksum_mismatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tampered wheel fails even when the manifest has the right shape."""
+    payload, contents = _release_payload("SHA256SUMS.txt")
+    contents[_WHEELS[0]] = b"tampered"
+    helper = _load_release_helper(tmp_path)
+    monkeypatch.setattr(helper, "fetch_json", lambda url: payload)
+    monkeypatch.setattr(
+        helper,
+        "download",
+        lambda url, path: path.write_bytes(contents[path.name]),
+    )
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    with pytest.raises(SystemExit, match="Checksum mismatch"):
+        helper.main(dest, "acme/omnigent", "omnigent-build-", "")
