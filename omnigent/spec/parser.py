@@ -2635,6 +2635,14 @@ def discover_host_skills(
         if home_skills.is_dir():
             _scan_dir(home_skills)
 
+    # Packaged Omnigent skills last: an agent bundle or host skill of the
+    # same name always wins, but every session still sees them.
+    from omnigent.spec.builtin_skills import builtin_skills_dir
+
+    builtin = builtin_skills_dir()
+    if builtin is not None:
+        _scan_dir(builtin)
+
     if skipped:
         dest = getattr(sys.stderr, "_original_stderr", sys.stderr)
         n = len(skipped)

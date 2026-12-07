@@ -63,6 +63,12 @@ async def test_catalog_query_closes_client_and_process(
     stop.assert_awaited_once_with(start.return_value)
 
 
+@pytest.fixture(autouse=True)
+def _builtin_skills_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin packaged skills off: these assert exact discovered sets around plugin failures."""
+    monkeypatch.setenv("OMNIGENT_BUILTIN_SKILLS", "0")
+
+
 def test_installed_plugin_survives_marketplace_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

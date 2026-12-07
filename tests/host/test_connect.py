@@ -212,11 +212,12 @@ def _write_discovery_skill(root: Path, name: str, *, visible: bool = True) -> No
 @pytest.mark.parametrize(
     "harness,expected",
     [
-        ("claude-native", {"project", "user", "agents", "toolkit:review"}),
-        ("codex-native", {"agents", "codex-user"}),
+        # Every harness family also gets the packaged host skills, lowest priority.
+        ("claude-native", {"project", "user", "agents", "toolkit:review", "dev-scratch"}),
+        ("codex-native", {"agents", "codex-user", "dev-scratch"}),
         # The fork canonicalizes `codex` to `codex-native`, so it honors
         # CODEX_HOME like the native harness rather than a separate SDK.
-        ("codex", {"agents", "codex-user"}),
+        ("codex", {"agents", "codex-user", "dev-scratch"}),
     ],
 )
 async def test_host_discovers_harness_skills_without_a_runner(
