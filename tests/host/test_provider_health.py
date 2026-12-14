@@ -88,11 +88,11 @@ async def test_probe_serves_fresh_results_from_ttl_cache(monkeypatch):
         "omnigent.host.provider_health.httpx.AsyncClient", lambda **kw: _client(get)()
     )
     cache: dict[str, tuple[float, bool]] = {}
-    providers = {"p": ("https://api.openai.com/v1", None)}
+    providers = {"p": ("https://gateway.invalid/v1", None)}
     assert (await probe_provider_health(providers, cache=cache)) == {"p": "online"}
     # Second call inside the TTL must not re-ping the endpoint.
     assert (await probe_provider_health(providers, cache=cache)) == {"p": "online"}
-    assert calls == ["https://api.openai.com/v1/models"]
+    assert calls == ["https://gateway.invalid/v1/models"]
 
 
 @pytest.mark.asyncio
@@ -109,11 +109,11 @@ async def test_probe_rechecks_after_ttl_expiry(monkeypatch):
     )
     monkeypatch.setattr("omnigent.host.provider_health.time.monotonic", lambda: clock["now"])
     cache: dict[str, tuple[float, bool]] = {}
-    providers = {"p": ("https://api.openai.com/v1", None)}
+    providers = {"p": ("https://gateway.invalid/v1", None)}
     await probe_provider_health(providers, cache=cache)
     clock["now"] += PROVIDER_HEALTH_TTL_S + 0.1
     await probe_provider_health(providers, cache=cache)
-    assert calls == ["https://api.openai.com/v1/models", "https://api.openai.com/v1/models"]
+    assert calls == ["https://gateway.invalid/v1/models", "https://gateway.invalid/v1/models"]
 
 
 @pytest.mark.asyncio
@@ -133,7 +133,7 @@ async def test_probe_provider_rtt_records_latest_and_average(monkeypatch):
     cache: dict = {}
     for _ in range(2):
         online, latest, average = await probe_provider_rtt(
-            "p", "https://api.openai.com/v1", None, cache=cache
+            "p", "https://gateway.invalid/v1", None, cache=cache
         )
         assert online is True
     assert (latest, average) == (pytest.approx(0.20), pytest.approx(0.15))
@@ -159,9 +159,9 @@ async def test_probe_provider_rtt_failed_probe_keeps_prior_samples(monkeypatch):
     )
     monkeypatch.setattr("omnigent.host.provider_health.time.monotonic", lambda: clock["now"])
     cache: dict = {}
-    await probe_provider_rtt("p", "https://api.openai.com/v1", None, cache=cache)
+    await probe_provider_rtt("p", "https://gateway.invalid/v1", None, cache=cache)
     online, latest, average = await probe_provider_rtt(
-        "p", "https://api.openai.com/v1", None, cache=cache
+        "p", "https://gateway.invalid/v1", None, cache=cache
     )
     assert online is False
     assert (latest, average) == (
@@ -217,3 +217,70 @@ async def test_annotate_leaves_rows_untouched_when_nothing_resolvable(monkeypatc
     rows: list[dict[str, object]] = [{"id": "custom", "providerId": "custom"}]
     await annotate_provider_health(rows)
     assert "providerHealth" not in rows[0]
+
+
+@pytest.mark.asyncio
+async def test_login_served_openai_probe_uses_login_state_not_a_dead_request(monkeypatch):
+    """The bundled ``openai`` provider must not be probed without a credential.
+
+    ``GET https://api.openai.com/v1/models`` has no anonymous access, so a
+    credential-less ping always answers 401 and reads like a broken login in
+    the log. Health comes from the Codex login instead.
+    """
+    calls: list[str] = []
+
+    async def get(url, headers):
+        calls.append(url)
+        return _Response(401)
+
+    monkeypatch.setattr(
+        "omnigent.host.provider_health.httpx.AsyncClient", lambda **kw: _client(get)()
+    )
+    monkeypatch.setattr("omnigent.host.provider_health._codex_login_available", lambda: True)
+    health = await probe_provider_health({"openai": ("https://api.openai.com/v1", None)})
+    assert health == {"openai": "online"}
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_login_served_openai_probe_reports_offline_without_a_login(monkeypatch):
+    calls: list[str] = []
+
+    async def get(url, headers):
+        calls.append(url)
+        return _Response(200)
+
+    monkeypatch.setattr(
+        "omnigent.host.provider_health.httpx.AsyncClient", lambda **kw: _client(get)()
+    )
+    monkeypatch.setattr("omnigent.host.provider_health._codex_login_available", lambda: False)
+    health = await probe_provider_health({"openai": ("https://api.openai.com/v1", None)})
+    assert health == {"openai": "offline"}
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_login_served_rtt_probe_records_login_state_without_network(monkeypatch):
+    calls: list[str] = []
+
+    async def get(url, headers):
+        calls.append(url)
+        return _Response(401)
+
+    monkeypatch.setattr(
+        "omnigent.host.provider_health.httpx.AsyncClient", lambda **kw: _client(get)()
+    )
+    monkeypatch.setattr("omnigent.host.provider_health._codex_login_available", lambda: True)
+    cache: dict[str, tuple[float, bool, tuple[float, ...]]] = {}
+    online, latest, average = await probe_provider_rtt(
+        "openai", "https://api.openai.com/v1", None, cache=cache
+    )
+    assert online is True
+    assert (latest, average) == (None, None)
+    assert calls == []
+    # An explicit bearer still probes the endpoint normally.
+    monkeypatch.setattr("omnigent.host.provider_health._codex_login_available", lambda: False)
+    online, _, _ = await probe_provider_rtt(
+        "openai", "https://api.openai.com/v1", "tok", cache=cache
+    )
+    assert calls == ["https://api.openai.com/v1/models"]

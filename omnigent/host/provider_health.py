@@ -29,6 +29,39 @@ _RTT_WINDOW = 8
 _ProbeEntry = tuple[float, bool, tuple[float, ...]]
 
 
+# ``openai`` is the one bundled provider a Codex install reaches with its own
+# stored login instead of a ``config.toml`` bearer. ``GET /v1/models`` has no
+# anonymous access, so probing this host without a credential can only answer
+# 401 — noise in the log that reads like a broken login. Judge the login
+# instead of the endpoint.
+_LOGIN_SERVED_PROBE_HOSTS = frozenset({"api.openai.com"})
+
+
+def _probe_host(base_url: str) -> str:
+    """Return the lowercase host of a provider base URL, or ``""``."""
+    from urllib.parse import urlparse
+
+    return (urlparse(base_url).hostname or "").lower()
+
+
+def _served_by_codex_login(base_url: str, token: str | None) -> bool:
+    """Whether *base_url* is reached through Codex's own login, not a bearer.
+
+    A provider table that carries a credential is always probed normally. The
+    login-served case is the credential-less bundled ``openai`` endpoint: its
+    liveness is "does Codex have a login", which a network ping cannot answer.
+    """
+    return token is None and _probe_host(base_url) in _LOGIN_SERVED_PROBE_HOSTS
+
+
+def _codex_login_available() -> bool:
+    """Whether the Codex ``auth.json`` in use carries a usable login."""
+    from omnigent.inner.codex_executor import _codex_home_config_source_from_env
+    from omnigent.onboarding.ambient import codex_auth_has_credential
+
+    return codex_auth_has_credential(_codex_home_config_source_from_env() / "auth.json")
+
+
 async def _probe_one(base_url: str, token: str | None) -> tuple[bool, float | None]:
     """Return ``(online, rtt_seconds)`` for ``GET {base_url}/models``.
 
@@ -102,6 +135,11 @@ async def probe_provider_rtt(
     """
     now = time.monotonic() if now is None else now
     store = _SHARED_CACHE if cache is None else cache
+    if _served_by_codex_login(base_url, token):
+        online = _codex_login_available()
+        _record_probe(store, provider_id, now, online, None)
+        latest, average = provider_rtt(provider_id, cache=store)
+        return online, latest, average
     online, rtt = await _probe_one(base_url, token)
     _record_probe(store, provider_id, now, online, rtt)
     latest, average = provider_rtt(provider_id, cache=store)
@@ -125,9 +163,15 @@ async def probe_provider_health(
     now = time.monotonic() if now is None else now
     pending: dict[str, tuple[str, str | None]] = {}
     health: dict[str, str] = {}
+    login_online: bool | None = None
     for provider_id, endpoint in providers.items():
-        base_url = endpoint[0]
+        base_url, token = endpoint
         if not base_url:
+            continue
+        if _served_by_codex_login(base_url, token):
+            if login_online is None:
+                login_online = _codex_login_available()
+            health[provider_id] = "online" if login_online else "offline"
             continue
         if cache is not None:
             entry = cache.get(provider_id)
