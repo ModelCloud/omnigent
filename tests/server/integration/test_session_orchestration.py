@@ -1352,14 +1352,14 @@ async def test_independent_same_agent_inherits_current_session_settings(
         json={
             "agent_id": source["agent_id"],
             "host_id": source["host_id"],
-            "model_override": "DS v4.1 Flash 1017",
+            "model_override": "DS v4.1 Flash 1214",
             "reasoning_effort": "low",
             "terminal_launch_args": [],
         },
     )
     assert explicit.status_code == 201, explicit.text
     selected = store.get_conversation(explicit.json()["id"])
-    assert selected.model_override == "DS v4.1 Flash 1017"
+    assert selected.model_override == "DS v4.1 Flash 1214"
     assert selected.reasoning_effort == "low"
     assert selected.terminal_launch_args == []
     assert CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY not in selected.labels

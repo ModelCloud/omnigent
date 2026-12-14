@@ -35,10 +35,10 @@ class _FakeAppServer:
 # Retired model id -> canonical id
 # --------------------------------------------------------------------------- #
 def test_legacy_aliases_map_to_canonical_and_pass_others_through() -> None:
-    assert canonical_model_id("QB/DSV4.1-Flash") == "DS v4.1 Flash 1017"
-    assert canonical_model_id(" qb/dsv4.1-flash ") == "DS v4.1 Flash 1017"
+    assert canonical_model_id("QB/DSV4.1-Flash") == "DS v4.1 Flash 1214"
+    assert canonical_model_id(" qb/dsv4.1-flash ") == "DS v4.1 Flash 1214"
     # Canonical and unrelated ids are untouched.
-    assert canonical_model_id("DS v4.1 Flash 1017") == "DS v4.1 Flash 1017"
+    assert canonical_model_id("DS v4.1 Flash 1214") == "DS v4.1 Flash 1214"
     assert canonical_model_id("gpt-6-sol") == "gpt-6-sol"
     assert canonical_model_id(None) is None
     assert is_legacy_model_id("QB/DSV4.1-Flash") is True
@@ -60,7 +60,7 @@ def test_normalize_rewrites_only_top_level_model(tmp_path: Path) -> None:
     )
     _normalize_copied_codex_model(config)
     text = config.read_text(encoding="utf-8")
-    assert text.startswith('model = "DS v4.1 Flash 1017"')
+    assert text.startswith('model = "DS v4.1 Flash 1214"')
     # Below the first table header the stale id is preserved verbatim.
     assert text.count('"QB/DSV4.1-Flash"') == 1
     assert 'model_reasoning_effort = "high"' in text
@@ -68,7 +68,7 @@ def test_normalize_rewrites_only_top_level_model(tmp_path: Path) -> None:
 
 def test_normalize_is_noop_for_canonical_config(tmp_path: Path) -> None:
     config = tmp_path / "config.toml"
-    original = 'model = "DS v4.1 Flash 1017"\nmodel_provider = "multidex"\n'
+    original = 'model = "DS v4.1 Flash 1214"\nmodel_provider = "multidex"\n'
     config.write_text(original, encoding="utf-8")
     _normalize_copied_codex_model(config)
     assert config.read_text(encoding="utf-8") == original
@@ -188,4 +188,4 @@ def test_resume_normalizes_existing_private_home(tmp_path: Path) -> None:
     config.write_text('model = "QB/DSV4.1-Flash"\nmodel_provider = "multidex"\n', encoding="utf-8")
     # Mirrors what start() does for an existing (resumed) private home.
     _normalize_copied_codex_model(home / "config.toml")
-    assert config.read_text(encoding="utf-8").startswith('model = "DS v4.1 Flash 1017"')
+    assert config.read_text(encoding="utf-8").startswith('model = "DS v4.1 Flash 1214"')

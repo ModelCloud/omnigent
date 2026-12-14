@@ -24,6 +24,11 @@ from urllib.parse import quote, urlparse
 
 import httpx
 
+from omnigent.models.legacy_model_aliases import (
+    CANONICAL_LOCAL_MODEL,
+    LOCAL_MODEL_DEFAULT_EFFORT,
+    canonical_model_id,
+)
 from omnigent.models.model_fallbacks import (
     MULTIDEX_DEEPSEEK_DEEPINFRA,
     MULTIDEX_DEEPSEEK_LITHOS,
@@ -41,7 +46,7 @@ MULTIDEX_SUBAGENT_CONFIG_OVERRIDES = (
     "agents.max_concurrent_threads_per_session=8",
 )
 
-MULTIDEX_MODEL = "DS v4.1 Flash 1017"
+MULTIDEX_MODEL = CANONICAL_LOCAL_MODEL
 WAFER_MODEL = "DeepSeek-V4.1-Flash-1017"
 WAFER_US_BASE_URL = "https://us.pass.wafer.ai/v1"
 DEEPINFRA_BASE_URL = "https://api.deepinfra.com/v1/openai"
@@ -52,10 +57,7 @@ DEEPINFRA_VARIANT_LABELS = {"auto": "Auto", "flex": "Flex", "priority": "Priorit
 DEEPSEEK_MODEL_LABEL = "DeepSeek v4.1 Flash"
 #: The provider id of MultiDex's own on-box endpoint.
 DEEPSEEK_LOCAL_PROVIDER = "multidex"
-#: Default reasoning for DeepSeek v4.1 Flash on the local endpoint. The on-box
-#: model is the cheapest and lowest-latency arm, so a lighter default keeps
-#: interactive turns snappy; users can still raise it per session.
-DEEPSEEK_LOCAL_DEFAULT_EFFORT = "low"
+DEEPSEEK_LOCAL_DEFAULT_EFFORT = LOCAL_MODEL_DEFAULT_EFFORT
 #: Default reasoning for every hosted DeepSeek v4.1 Flash provider.
 DEEPSEEK_HOSTED_DEFAULT_EFFORT = "high"
 DEEPSEEK_SELECTOR_MODELS = {
@@ -77,14 +79,8 @@ DEEPSEEK_SELECTOR_MODELS = {
 def deepseek_default_reasoning_effort(provider: str | None) -> str:
     """Default reasoning effort for a DeepSeek v4.1 Flash picker row.
 
-    The local MultiDex endpoint answers fastest and cheapest, so it defaults to
-    ``low``; every hosted provider (OpenRouter, Lithos, Wafer, DeepInfra, or a
-    user-declared custom provider) defaults to ``high`` for deeper reasoning.
-    This only seeds the picker's default — an explicit per-session effort always
-    wins.
-
     :param provider: The row's provider id, e.g. ``"multidex"``.
-    :returns: ``"low"`` for the local endpoint, else ``"high"``.
+    :returns: ``"max"`` for the local endpoint, else ``"high"``.
     """
     if provider == DEEPSEEK_LOCAL_PROVIDER:
         return DEEPSEEK_LOCAL_DEFAULT_EFFORT
@@ -547,6 +543,16 @@ def load_multidex_config(
     if not isinstance(declared_models, dict):
         raise ValueError("MultiDex models.toml requires [models.<model-id>] entries")
     declared_models = dict(declared_models)
+    for model_id, registration in tuple(declared_models.items()):
+        if not isinstance(registration, dict) or registration.get("provider") != "multidex":
+            continue
+        canonical = canonical_model_id(model_id)
+        if canonical is not None and canonical != model_id:
+            registration = declared_models.pop(model_id)
+            display_name = registration.get("display_name")
+            if isinstance(display_name, str) and canonical_model_id(display_name) == canonical:
+                registration = {**registration, "display_name": canonical}
+            declared_models.setdefault(canonical, registration)
     # Adding the configured Lithos provider opts into its three native variants.
     # Keep the provider/model mapping explicit even before the first model/list.
     if isinstance(providers.get("lithos"), dict):
@@ -728,7 +734,7 @@ def multidex_model_for_selection(
     """Return the explicit provider mapping for one selected model."""
     if model is None:
         return None
-    selected = model.strip()
+    selected = canonical_model_id(model.strip())
     registered = next((entry for entry in config.models if entry.model == selected), None)
     if registered is not None:
         return registered

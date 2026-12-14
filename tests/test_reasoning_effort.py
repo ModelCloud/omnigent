@@ -148,7 +148,7 @@ def test_switch_to_uncapped_model_without_effort_stays_none() -> None:
 @pytest.mark.parametrize(
     "model",
     [
-        "DS v4.1 Flash 1017",
+        "DS v4.1 Flash 1214",
         "deepseek/deepseek-v4.1-flash-1017",
         "deepseek-ai/DeepSeek-V4.1-Flash",
         "deepseek-ai/DeepSeek-V4.1-Flash-fast",
@@ -177,12 +177,12 @@ def test_switch_to_deepseek_v41_guards_inherited_effort() -> None:
     assert effort_for_model_switch("xhigh", "deepseek/deepseek-v4.1-flash-1017") == "high"
 
 
-def test_switch_to_local_deepseek_v41_defaults_to_low() -> None:
-    """The local endpoint's own default is Low; hosted variants stay High."""
-    assert effort_for_model_switch(None, "DS v4.1 Flash 1017") == "low"
+def test_switch_to_local_deepseek_v41_defaults_to_max() -> None:
+    """The local endpoint's own default is Max; hosted variants stay High."""
+    assert effort_for_model_switch(None, "DS v4.1 Flash 1214") == "max"
     assert effort_for_model_switch(None, "DeepSeek-V4.1-Flash-1017") == "high"
     # An explicit unsupported request still clamps up, not down.
-    assert effort_for_model_switch("xhigh", "DS v4.1 Flash 1017") == "high"
+    assert effort_for_model_switch("xhigh", "DS v4.1 Flash 1214") == "high"
 
 
 # ── Deployment-configurable effort caps ────────────────────────────────────

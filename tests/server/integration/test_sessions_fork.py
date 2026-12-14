@@ -515,7 +515,7 @@ async def test_fork_stale_localdex_session_switches_agents(
     store.update_conversation(
         source["id"],
         harness_override=stale_harness,
-        model_override="DS v4.1 Flash 1017",
+        model_override="DS v4.1 Flash 1214",
         reasoning_effort="none",
     )
     assert native_coding_agent_for_agent_name("localdex-native-ui") is None
@@ -569,7 +569,7 @@ async def test_fork_session_with_stale_harness_override_clears_it(
     store.update_conversation(
         source["id"],
         harness_override=stale_harness,
-        model_override="DS v4.1 Flash 1017",
+        model_override="DS v4.1 Flash 1214",
         reasoning_effort="none",
     )
 

@@ -43,7 +43,7 @@ async def _create_session(
     return resp.json()
 
 
-@pytest.mark.parametrize("model", ["claude-opus-4-7", "DS v4.1 Flash 1017"])
+@pytest.mark.parametrize("model", ["claude-opus-4-7", "DS v4.1 Flash 1214"])
 async def test_patch_model_override_round_trips_through_snapshot(
     client: httpx.AsyncClient,
     model: str,
@@ -180,7 +180,7 @@ async def test_patch_model_override_rejects_malformed(
     assert get.json().get("model_override") is None
 
 
-@pytest.mark.parametrize("model", ["databricks-claude-sonnet-4-6", "DS v4.1 Flash 1017"])
+@pytest.mark.parametrize("model", ["databricks-claude-sonnet-4-6", "DS v4.1 Flash 1214"])
 async def test_create_session_with_model_override_persists(
     client: httpx.AsyncClient,
     model: str,

@@ -38,7 +38,7 @@ def _deepseek_model_rows() -> list[dict]:
         }
         for index, (model, provider, variant) in enumerate(
             [
-                ("DS v4.1 Flash 1017", "multidex", "regular"),
+                ("DS v4.1 Flash 1214", "multidex", "regular"),
                 ("deepseek/deepseek-v4.1-flash-1017", "openrouter", "regular"),
                 ("deepseek-ai/DeepSeek-V4.1-Flash", "lithos", "regular"),
                 ("deepseek-ai/DeepSeek-V4.1-Flash-fast", "lithos", "fast"),
@@ -53,7 +53,7 @@ def test_deepseek_session_selectors_use_provider_wire_id(
 ) -> None:
     chat = chat_session_contract
     chat.set_catalog(
-        harness="codex-native", models=_deepseek_model_rows(), selected_model="DS v4.1 Flash 1017"
+        harness="codex-native", models=_deepseek_model_rows(), selected_model="DS v4.1 Flash 1214"
     )
     page.goto(chat.url)
     _open_models(page)

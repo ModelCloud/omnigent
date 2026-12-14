@@ -6,6 +6,11 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from omnigent.llms.errors import PermanentLLMError
+from omnigent.models.legacy_model_aliases import (
+    CANONICAL_LOCAL_MODEL,
+    LEGACY_MODEL_ALIASES,
+    LOCAL_MODEL_DEFAULT_EFFORT,
+)
 
 EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 EFFORT_VALUES = frozenset(EFFORT_ORDER)
@@ -199,17 +204,16 @@ def _deepseek_v41_keys() -> frozenset[str]:
     return frozenset(
         {
             *(_bare_model(mid) for mid in _deepseek_v41_selector_ids()),
-            "ds v4-1 flash 1017",
+            *_DEEPSEEK_V41_LOCAL_KEYS,
         }
     )
 
 
 _DEEPSEEK_V41_UNSUPPORTED = frozenset({"minimal", "medium", "xhigh", "ultra"})
 
-#: The local MultiDex endpoint's DeepSeek slug in ``_bare_model`` spelling.
-#: Its own default is Low (the on-box arm is the cheapest and fastest); the
-#: hosted DeepSeek variants keep High.
-_DEEPSEEK_V41_LOCAL_KEY = "ds v4-1 flash 1017"
+_DEEPSEEK_V41_LOCAL_KEYS = frozenset(
+    _bare_model(model) for model in (CANONICAL_LOCAL_MODEL, *LEGACY_MODEL_ALIASES)
+)
 
 
 def _default_effort_fallback() -> Mapping[str, str]:
@@ -226,7 +230,7 @@ def _default_effort_switch_defaults() -> Mapping[str, str]:
     rejects", where a high rung is the right guess, while this table answers
     "the caller asked for nothing", which is the model's own default.
     """
-    return {_DEEPSEEK_V41_LOCAL_KEY: "low"}
+    return dict.fromkeys(_DEEPSEEK_V41_LOCAL_KEYS, LOCAL_MODEL_DEFAULT_EFFORT)
 
 
 def _default_effort_unsupported() -> Mapping[str, frozenset[str]]:
@@ -342,7 +346,7 @@ def effort_for_model_switch(
 
     The no-effort answer comes from :attr:`ModelEffortCaps.switch_default` when
     it names the model, and otherwise from ``fallback``. That lets the local
-    DeepSeek endpoint default to ``low`` while its hosted variants stay ``high``
+    DeepSeek endpoint default to ``max`` while its hosted variants stay ``high``
     and an explicitly unsupported request still clamps to ``high``.
 
     :param caps: Effort ceilings to clamp against; ``None`` uses this
