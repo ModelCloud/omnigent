@@ -9225,14 +9225,14 @@ async def test_handle_model_options_serves_multidex_from_the_native_codex_catalo
         multidex_config,
         "load_multidex_config",
         lambda *, require_token: multidex_config.MultiDexConfig(
-            local_model="DS v4.1 Flash 1017",
+            local_model="DS v4.1 Flash 1214",
             provider="multidex",
             base_url="http://127.0.0.1:2120/v1",
             models=(
                 multidex_config.MultiDexModelRegistration(
-                    model="DS v4.1 Flash 1017",
+                    model="DS v4.1 Flash 1214",
                     provider="multidex",
-                    display_name="DS v4.1 Flash 1017",
+                    display_name="DS v4.1 Flash 1214",
                     base_url="http://127.0.0.1:2120/v1",
                     provider_config={"experimental_bearer_token": "test-bearer"},
                 ),
@@ -9246,14 +9246,14 @@ async def test_handle_model_options_serves_multidex_from_the_native_codex_catalo
 
     assert result.status == "ok"
     assert result.request_id == "req_multidex"
-    assert [row["id"] for row in result.models] == ["DS v4.1 Flash 1017", "gpt-5.6"]
-    assert result.models[0]["model"] == "DS v4.1 Flash 1017"
+    assert [row["id"] for row in result.models] == ["DS v4.1 Flash 1214", "gpt-5.6"]
+    assert result.models[0]["model"] == "DS v4.1 Flash 1214"
     assert result.models[0]["displayName"] == "DeepSeek v4.1 Flash"
     assert result.models[0]["isDefault"] is True
     # The local endpoint defaults to Low reasoning; hosted providers use High.
     assert result.models[0]["defaultReasoningEffort"] == "low"
     assert result.models[0]["supportedReasoningEfforts"][0]["reasoningEffort"] == "none"
-    assert result.routable_models == ["DS v4.1 Flash 1017", "gpt-5.6"]
+    assert result.routable_models == ["DS v4.1 Flash 1214", "gpt-5.6"]
     _cleanup_host(host)
 
 

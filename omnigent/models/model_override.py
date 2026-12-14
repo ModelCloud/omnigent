@@ -23,7 +23,7 @@ MODEL_OVERRIDE_MAX_LEN = 256
 # (``--model --evil``); the tail covers real id shapes: dots
 # ("gpt-5.4-mini"), slashes ("openai/gpt-4o"), colons ("vendor:tag"),
 # bracket suffixes ("claude-opus-4-8[1m]"), and literal spaces in endpoint
-# names ("DS v4.1 Flash 1017"). Models are passed as a single argv element.
+# names ("DS v4.1 Flash 1214"). Models are passed as a single argv element.
 _MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._:/\[\]-]*$")
 
 # SDK harnesses whose model override lands in the spawn env — must stay

@@ -1236,7 +1236,7 @@ def test_build_codex_native_server_retains_agent_retry_policy(tmp_path: Path) ->
         socket_path=tmp_path / "codex.sock",
         codex_home=tmp_path / "codex-home",
         cwd=tmp_path,
-        model="DS v4.1 Flash 1017",
+        model="DS v4.1 Flash 1214",
         profile=None,
         bridge_dir=tmp_path / "bridge",
         codex_path=sys.executable,

@@ -31,7 +31,7 @@ def test_local_provider_inherits_tools_on_continuation(tmp_path: Path) -> None:
     )
     models_path = tmp_path / "models.toml"
     models_path.write_text(
-        '[models."DS v4.1 Flash 1017"]\nprovider = "multidex"\n', encoding="utf-8"
+        '[models."DS v4.1 Flash 1214"]\nprovider = "multidex"\n', encoding="utf-8"
     )
     config = load_multidex_config(config_path, models_path=models_path)
     provider = tomllib.loads(multidex_provider_config_overrides(config)[0])["model_providers"][
@@ -41,8 +41,11 @@ def test_local_provider_inherits_tools_on_continuation(tmp_path: Path) -> None:
     assert provider["inherits_tools_on_continuation"] is True
 
 
-def test_deepseek_flash_defaults_low_on_local_and_high_on_hosted(tmp_path: Path) -> None:
-    """DeepSeek v4.1 Flash defaults to Low locally, High on every hosted provider."""
+@pytest.mark.parametrize("local_id", ["DS v4.1 Flash 1017", "DS v4.1 Flash 1214"])
+def test_deepseek_flash_defaults_max_on_local_and_high_on_hosted(
+    tmp_path: Path, local_id: str
+) -> None:
+    """DeepSeek v4.1 Flash defaults to Max locally, High on every hosted provider."""
     config_path = tmp_path / "config.toml"
     config_path.write_text(
         "[model_providers.multidex]\n"
@@ -56,14 +59,13 @@ def test_deepseek_flash_defaults_low_on_local_and_high_on_hosted(tmp_path: Path)
         encoding="utf-8",
     )
     models_path = tmp_path / "models.toml"
-    models_path.write_text(
-        '[models."DS v4.1 Flash 1017"]\nprovider = "multidex"\n', encoding="utf-8"
-    )
+    models_path.write_text(f'[models."{local_id}"]\nprovider = "multidex"\n', encoding="utf-8")
     config = load_multidex_config(config_path, models_path=models_path)
 
     by_provider = {row["providerId"]: row for row in with_multidex_model_picker_row([], config)}
 
-    assert by_provider["multidex"]["defaultReasoningEffort"] == "low"
+    assert by_provider["multidex"]["id"] == "DS v4.1 Flash 1214"
+    assert by_provider["multidex"]["defaultReasoningEffort"] == "max"
     assert by_provider["wafer"]["defaultReasoningEffort"] == "high"
 
 
@@ -233,7 +235,7 @@ def test_openrouter_registration_keeps_native_routing_and_picker_metadata(
     source = {
         "id": model,
         "model": model,
-        "displayName": "DS v4.1 Flash 1017 (OpenRouter)",
+        "displayName": "DS v4.1 Flash 1214 (OpenRouter)",
         "defaultReasoningEffort": default_effort,
         "supportedReasoningEfforts": [
             {"reasoningEffort": effort, "description": effort}
@@ -284,9 +286,9 @@ requires_openai_auth = false
     models = tmp_path / "models.toml"
     models.write_text(
         """
-[models."DS v4.1 Flash 1017"]
+[models."DS v4.1 Flash 1214"]
 provider = "dsv"
-display_name = "DS v4.1 Flash 1017"
+display_name = "DS v4.1 Flash 1214"
 discover_capabilities = true
 
 [models."lab/coder-32b"]
@@ -298,7 +300,7 @@ display_name = "Lab Coder"
 
     registration = load_multidex_config(providers, models_path=models, require_token=False)
 
-    dsv = multidex_model_for_selection(registration, "DS v4.1 Flash 1017")
+    dsv = multidex_model_for_selection(registration, "DS v4.1 Flash 1214")
     assert dsv is not None
     assert (dsv.provider, dsv.base_url, dsv.discover_capabilities) == (
         "dsv",
@@ -322,7 +324,7 @@ display_name = "Lab Coder"
 
     rows = with_multidex_model_picker_row([], registration)
     assert [(row["id"], row["displayName"]) for row in rows] == [
-        ("DS v4.1 Flash 1017", "DeepSeek v4.1 Flash"),
+        ("DS v4.1 Flash 1214", "DeepSeek v4.1 Flash"),
         ("lab/coder-32b", "Lab Coder"),
     ]
     assert rows[0]["isDefault"] is True
@@ -344,7 +346,7 @@ requires_openai_auth = false
     )
     models = tmp_path / "models.toml"
     models.write_text(
-        '[models."DS v4.1 Flash 1017"]\nprovider = "multidex"\n',
+        '[models."DS v4.1 Flash 1214"]\nprovider = "multidex"\n',
         encoding="utf-8",
     )
     registration = load_multidex_config(providers, models_path=models, require_token=False)
@@ -354,7 +356,7 @@ requires_openai_auth = false
         registration,
     )
 
-    assert rows[0]["id"] == "DS v4.1 Flash 1017"
+    assert rows[0]["id"] == "DS v4.1 Flash 1214"
     assert rows[0]["isDefault"] is True
     assert "isDefault" not in rows[1]
 

@@ -192,11 +192,11 @@ async def test_worker_effort_pin_wins_over_parent_effort(
             "id": "conv_parent_worker_effort",
             "agent_id": "ag_parent",
             "harness": "codex-native",
-            "reported_model": "DS v4.1 Flash 1017",
+            "reported_model": "DS v4.1 Flash 1214",
             "reasoning_effort": "high",
         },
     )
-    assert bodies[0]["model_override"] == "DS v4.1 Flash 1017"
+    assert bodies[0]["model_override"] == "DS v4.1 Flash 1214"
     assert bodies[0]["reasoning_effort"] == "low"
 
 

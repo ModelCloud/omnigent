@@ -75,14 +75,14 @@ def test_multidex_turn_refreshes_runtime_context_capability(
     from omnigent.harnesses.multidex_native import config as multidex_config
 
     registration = multidex_config.MultiDexConfig(
-        local_model="DS v4.1 Flash 1017",
+        local_model="DS v4.1 Flash 1214",
         provider="multidex",
         base_url="http://127.0.0.1:2120/v1",
         models=(
             multidex_config.MultiDexModelRegistration(
-                model="DS v4.1 Flash 1017",
+                model="DS v4.1 Flash 1214",
                 provider="multidex",
-                display_name="DS v4.1 Flash 1017",
+                display_name="DS v4.1 Flash 1214",
                 base_url="http://127.0.0.1:2120/v1",
                 provider_config={"experimental_bearer_token": "test-token"},
             ),
@@ -116,12 +116,12 @@ def test_multidex_turn_refreshes_runtime_context_capability(
 
     actual = asyncio.run(
         codex_native_executor._multidex_runtime_settings_overrides(
-            state, {"model": "DS v4.1 Flash 1017"}
+            state, {"model": "DS v4.1 Flash 1214"}
         )
     )
 
     assert actual == {
-        "model": "DS v4.1 Flash 1017",
+        "model": "DS v4.1 Flash 1214",
         "modelProvider": multidex_config.multidex_runtime_provider_id("multidex"),
     }
     assert writes == [(tmp_path / "codex-home", 262_144)]
@@ -148,12 +148,12 @@ def test_hosted_deepseek_turn_uses_local_context_capability(
 
     local_url = "http://127.0.0.1:2120/v1"
     registration = multidex_config.MultiDexConfig(
-        local_model="DS v4.1 Flash 1017",
+        local_model="DS v4.1 Flash 1214",
         provider="multidex",
         base_url=local_url,
         models=(
             multidex_config.MultiDexModelRegistration(
-                model="DS v4.1 Flash 1017",
+                model="DS v4.1 Flash 1214",
                 provider="multidex",
                 display_name="Local",
                 base_url=local_url,
@@ -204,8 +204,8 @@ def test_hosted_deepseek_turn_uses_local_context_capability(
         "model": model,
         "modelProvider": multidex_config.multidex_runtime_provider_id(provider),
     }
-    assert discovered == [("DS v4.1 Flash 1017", local_url)]
-    assert written == [("DS v4.1 Flash 1017", 294_912)]
+    assert discovered == [("DS v4.1 Flash 1214", local_url)]
+    assert written == [("DS v4.1 Flash 1214", 294_912)]
 
 
 def test_multidex_runtime_capability_snapshot_is_session_private(tmp_path: Path) -> None:
@@ -213,14 +213,14 @@ def test_multidex_runtime_capability_snapshot_is_session_private(tmp_path: Path)
     from omnigent.harnesses.multidex_native import config as multidex_config
 
     registration = multidex_config.MultiDexConfig(
-        local_model="DS v4.1 Flash 1017",
+        local_model="DS v4.1 Flash 1214",
         provider="multidex",
         base_url="http://127.0.0.1:2120/v1",
         models=(
             multidex_config.MultiDexModelRegistration(
-                model="DS v4.1 Flash 1017",
+                model="DS v4.1 Flash 1214",
                 provider="multidex",
-                display_name="DS v4.1 Flash 1017",
+                display_name="DS v4.1 Flash 1214",
                 base_url="http://127.0.0.1:2120/v1",
                 provider_config={"experimental_bearer_token": "test-token"},
             ),
@@ -236,7 +236,7 @@ def test_multidex_runtime_capability_snapshot_is_session_private(tmp_path: Path)
 
     snapshot = tmp_path / multidex_config.MULTIDEX_RUNTIME_CAPABILITIES_FILE
     assert json.loads(snapshot.read_text()) == {
-        "model": "DS v4.1 Flash 1017",
+        "model": "DS v4.1 Flash 1214",
         "context_window": 262_144,
         "max_prompt_tokens": 262_142,
     }
@@ -253,14 +253,14 @@ def test_multidex_discovery_failure_discards_a_stale_larger_limit(
     from omnigent.harnesses.multidex_native import config as multidex_config
 
     registration = multidex_config.MultiDexConfig(
-        local_model="DS v4.1 Flash 1017",
+        local_model="DS v4.1 Flash 1214",
         provider="multidex",
         base_url="http://127.0.0.1:2120/v1",
         models=(
             multidex_config.MultiDexModelRegistration(
-                model="DS v4.1 Flash 1017",
+                model="DS v4.1 Flash 1214",
                 provider="multidex",
-                display_name="DS v4.1 Flash 1017",
+                display_name="DS v4.1 Flash 1214",
                 base_url="http://127.0.0.1:2120/v1",
                 provider_config={"experimental_bearer_token": "test-token"},
             ),
@@ -290,12 +290,12 @@ def test_multidex_discovery_failure_discards_a_stale_larger_limit(
 
     actual = asyncio.run(
         codex_native_executor._multidex_runtime_settings_overrides(
-            state, {"model": "DS v4.1 Flash 1017"}
+            state, {"model": "DS v4.1 Flash 1214"}
         )
     )
 
     assert actual == {
-        "model": "DS v4.1 Flash 1017",
+        "model": "DS v4.1 Flash 1214",
         "modelProvider": multidex_config.multidex_runtime_provider_id("multidex"),
     }
     assert not (tmp_path / multidex_config.MULTIDEX_RUNTIME_CAPABILITIES_FILE).exists()
@@ -304,7 +304,7 @@ def test_multidex_discovery_failure_discards_a_stale_larger_limit(
 @pytest.mark.parametrize(
     ("stale_model", "stale_provider"),
     [
-        ("DS v4.1 Flash 1017", "multidex"),
+        ("DS v4.1 Flash 1214", "multidex"),
         ("gpt-6-sol", "openai"),
     ],
 )
@@ -318,14 +318,14 @@ def test_multidex_runtime_preserves_live_provider_without_model_selection(
     from omnigent.harnesses.multidex_native import config as multidex_config
 
     registration = multidex_config.MultiDexConfig(
-        local_model="DS v4.1 Flash 1017",
+        local_model="DS v4.1 Flash 1214",
         provider="multidex",
         base_url="http://127.0.0.1:2120/v1",
         models=(
             multidex_config.MultiDexModelRegistration(
-                model="DS v4.1 Flash 1017",
+                model="DS v4.1 Flash 1214",
                 provider="multidex",
-                display_name="DS v4.1 Flash 1017",
+                display_name="DS v4.1 Flash 1214",
                 base_url="http://127.0.0.1:2120/v1",
                 provider_config={"experimental_bearer_token": "test-token"},
             ),
@@ -369,14 +369,14 @@ def test_multidex_turn_routes_official_model_to_openai(
     from omnigent.harnesses.multidex_native import config as multidex_config
 
     registration = multidex_config.MultiDexConfig(
-        local_model="DS v4.1 Flash 1017",
+        local_model="DS v4.1 Flash 1214",
         provider="multidex",
         base_url="http://127.0.0.1:2120/v1",
         models=(
             multidex_config.MultiDexModelRegistration(
-                model="DS v4.1 Flash 1017",
+                model="DS v4.1 Flash 1214",
                 provider="multidex",
-                display_name="DS v4.1 Flash 1017",
+                display_name="DS v4.1 Flash 1214",
                 base_url="http://127.0.0.1:2120/v1",
                 provider_config={"experimental_bearer_token": "test-token"},
             ),
@@ -414,14 +414,14 @@ def test_multidex_switch_routes_openai_model_to_native_provider(
     from omnigent.harnesses.multidex_native import config as multidex_config
 
     registration = multidex_config.MultiDexConfig(
-        local_model="DS v4.1 Flash 1017",
+        local_model="DS v4.1 Flash 1214",
         provider="multidex",
         base_url="http://127.0.0.1:2120/v1",
         models=(
             multidex_config.MultiDexModelRegistration(
-                model="DS v4.1 Flash 1017",
+                model="DS v4.1 Flash 1214",
                 provider="multidex",
-                display_name="DS v4.1 Flash 1017",
+                display_name="DS v4.1 Flash 1214",
                 base_url="http://127.0.0.1:2120/v1",
                 provider_config={"experimental_bearer_token": "test-token"},
             ),
@@ -431,7 +431,7 @@ def test_multidex_switch_routes_openai_model_to_native_provider(
     home = tmp_path / "codex-home"
     home.mkdir()
     (home / "config.toml").write_text(
-        'model = "DS v4.1 Flash 1017"\n'
+        'model = "DS v4.1 Flash 1214"\n'
         'model_provider = "multidex"\n'
         "[model_providers.omnigent_provider]\n"
         'name = "Omnigent Provider"\n'

@@ -371,14 +371,14 @@ async def test_fresh_session_keeps_requested_model_over_old_report() -> None:
                 200,
                 {
                     "workspace": "/tmp/repo",
-                    "model_override": "DS v4.1 Flash 1017",
+                    "model_override": "DS v4.1 Flash 1214",
                     "reported_model": "gpt-6-sol",
                     "external_session_id": None,
                 },
             )
         )
     )
-    assert cfg.model_override == "DS v4.1 Flash 1017"
+    assert cfg.model_override == "DS v4.1 Flash 1214"
 
 
 @pytest.mark.asyncio

@@ -32,7 +32,7 @@ from omnigent.models.model_override import (
         "databricks/databricks-gpt-5-4",
         "vendor:tag",
         "o3",
-        "DS v4.1 Flash 1017",
+        "DS v4.1 Flash 1214",
         "model with spaces",
     ],
 )

@@ -2784,7 +2784,7 @@ _MODEL_KEY_RE = re.compile(r"""^(\s*model\s*=\s*)(["\'])(.*?)\2(\s*)$""")
 def _normalize_copied_codex_model(config_path: Path) -> None:
     """Rewrite a retired top-level ``model`` in the private ``config.toml`` copy.
 
-    Omnigent renamed its local model to ``DS v4.1 Flash 1017``; the old
+    Omnigent renamed its local model to ``DS v4.1 Flash 1214``; the old
     ``QB/DSV4.1-Flash`` spelling is rejected by every route that sees it
     (official endpoint: "not supported when using Codex with a ChatGPT
     account"; local endpoint: "Model metadata not found"). A ``config.toml``
