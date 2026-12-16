@@ -254,7 +254,9 @@ def with_multidex_model_picker_row(
                     row.setdefault(key, value)
         if family == "ds-v4.1-flash-1017":
             # Host catalogs from older MultiDex builds may still say Max.
-            row["defaultReasoningEffort"] = deepseek_default_reasoning_effort(item.provider)
+            row["defaultReasoningEffort"] = deepseek_default_reasoning_effort(
+                DEEPSEEK_LOCAL_PROVIDER if item.model == MULTIDEX_MODEL else item.provider
+            )
         if item.model == MULTIDEX_MODEL:
             row["isDefault"] = True
         if family == "ds-v4.1-flash-1017":

@@ -118,7 +118,7 @@ def test_deepinfra_registers_auto_flex_and_priority_with_one_family(tmp_path: Pa
     auto_registration = multidex_model_for_selection(config, auto_model)
     assert auto_registration is not None
     assert auto_registration.provider == "deepinfra"
-    assert {row["defaultReasoningEffort"] for row in rows} == {"high"}
+    assert {row["defaultReasoningEffort"] for row in rows} == {"low"}
     assert all(
         [level["reasoningEffort"] for level in row["supportedReasoningEfforts"]]
         == ["none", "low", "medium", "high", "max"]
@@ -236,7 +236,7 @@ def test_openrouter_registration_keeps_native_routing_and_picker_metadata(
             "modelLabel": "DeepSeek v4.1 Flash",
             "providerId": "openrouter",
             "variant": "regular",
-            "defaultReasoningEffort": "high",
+            "defaultReasoningEffort": "low",
             "supportedReasoningEfforts": [
                 {"reasoningEffort": "none", "description": "off"},
                 *source["supportedReasoningEfforts"][1:],
