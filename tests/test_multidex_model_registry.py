@@ -92,7 +92,7 @@ def test_wafer_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) 
     assert set(provider) == {"base_url", "experimental_bearer_token"}
 
 
-def test_sail_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) -> None:
+def test_sail_registers_one_asap_deepseek_model(tmp_path: Path) -> None:
     config_path = tmp_path / "config.toml"
     config_path.write_text(
         "[model_providers.sail]\n"
@@ -108,13 +108,15 @@ def test_sail_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) -
     assert rows[0]["id"] == "deepseek-ai/DeepSeek-V4.1-Flash-1214"
     assert rows[0]["modelFamily"] == "ds-v4.1-flash-1017"
     assert rows[0]["providerId"] == "sail"
-    assert rows[0]["variant"] == "regular"
+    assert rows[0]["variant"] == "asap"
+    assert rows[0]["variantLabel"] == "ASAP"
     assert rows[0]["defaultReasoningEffort"] == "high"
     provider = tomllib.loads(multidex_provider_config_overrides(config)[0])["model_providers"][
         "sail"
     ]
     assert provider["experimental_bearer_token"] == "test-token"
-    assert set(provider) == {"base_url", "experimental_bearer_token"}
+    assert provider["http_headers"] == {"X-Sail-Service-Tier": "asap"}
+    assert set(provider) == {"base_url", "experimental_bearer_token", "http_headers"}
 
 
 def test_deepinfra_registers_auto_flex_and_priority_with_one_family(tmp_path: Path) -> None:
