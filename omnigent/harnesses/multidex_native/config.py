@@ -225,7 +225,10 @@ def with_multidex_model_picker_row(
     """
     registered_rows: list[dict[str, object]] = []
     models = multidex_models(config) if config is not None else ()
-    registered_ids = {item.model for item in models}
+    # Lithos has no confirmed 1214 checkpoint.
+    disabled_ids = frozenset(MULTIDEX_DEEPSEEK_LITHOS.model_ids)
+    models = tuple(item for item in models if item.model not in disabled_ids)
+    registered_ids = {item.model for item in models} | disabled_ids
     for item in models:
         source = next(
             (row for row in rows if row.get("id") == item.model or row.get("model") == item.model),
@@ -549,6 +552,7 @@ def load_multidex_config(
             "multidex",
             "wafer",
             "deepinfra",
+            "openrouter",
         ):
             continue
         canonical = canonical_model_id(model_id)

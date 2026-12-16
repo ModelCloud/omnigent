@@ -8332,7 +8332,7 @@ def _local_model_config_overrides(
     :param provider: MultiDex runtime provider id to select, e.g.
         ``"multidex"``.
     :param model: Local model id to pin, e.g.
-        ``"deepseek/deepseek-v4.1-flash-1017"``.
+        ``"deepseek/deepseek-v4.1-flash-1214"``.
     :returns: Overrides selecting *provider* / *model* with every provider
         table from *existing* retained.
     """

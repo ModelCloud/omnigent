@@ -145,9 +145,7 @@ def test_deepinfra_auto_live_row_is_grouped_without_local_registration() -> None
 
 
 @pytest.mark.parametrize("explicit_fast", [False, True])
-def test_lithos_provider_registers_three_variants_with_one_model_label(
-    tmp_path: Path, explicit_fast: bool
-) -> None:
+def test_lithos_flash_variants_are_hidden_until_1214(tmp_path: Path, explicit_fast: bool) -> None:
     providers = tmp_path / "config.toml"
     providers.write_text(
         '[model_providers.lithos]\nexperimental_bearer_token = "lith-test-token"\n'
@@ -162,19 +160,7 @@ def test_lithos_provider_registers_three_variants_with_one_model_label(
         )
     registration = load_multidex_config(providers, models_path=models_path, require_token=False)
     rows = with_multidex_model_picker_row([], registration)
-    assert {row["modelFamily"] for row in rows} == {"ds-v4.1-flash-1017"}
-    assert {row["displayName"] for row in rows} == {"DeepSeek v4.1 Flash"}
-    assert {row["providerId"] for row in rows} == {"lithos"}
-    assert {row["variant"] for row in rows} == {"regular", "fast", "ultra"}
-    assert all(row["defaultReasoningEffort"] == "high" for row in rows)
-    assert all(
-        [level["reasoningEffort"] for level in row["supportedReasoningEfforts"]]
-        == ["none", "low", "high", "max"]
-        for row in rows
-    )
-    assert next(row for row in rows if row["variant"] == "regular")["id"] == (
-        "deepseek-ai/DeepSeek-V4.1-Flash"
-    )
+    assert rows == []
     native = tomllib.loads(multidex_provider_config_overrides(registration)[0])["model_providers"]
     assert "lithos" in native
     assert "name" not in native["lithos"]
@@ -211,7 +197,7 @@ def test_openrouter_registration_keeps_native_routing_and_picker_metadata(
         "allow_fallbacks = false\n",
         encoding="utf-8",
     )
-    model = "deepseek/deepseek-v4.1-flash-1017"
+    model = "deepseek/deepseek-v4.1-flash-1214"
     models = tmp_path / "models.toml"
     models.write_text(f'[models."{model}"]\nprovider = "openrouter"\n', encoding="utf-8")
     registration = load_multidex_config(providers, models_path=models, require_token=False)
@@ -571,7 +557,7 @@ base_url = "https://openrouter.ai/api/v1"
     )
     models = tmp_path / "models.toml"
     models.write_text(
-        '[models."deepseek/deepseek-v4.1-flash-1017"]\nprovider = "openrouter"\n',
+        '[models."deepseek/deepseek-v4.1-flash-1214"]\nprovider = "openrouter"\n',
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="must set experimental_bearer_token"):
@@ -639,7 +625,7 @@ def test_builtin_provider_covers_every_multidex_credential_generation(
     )
     models = tmp_path / "models.toml"
     models.write_text(
-        '[models."deepseek/deepseek-v4.1-flash-1017"]\nprovider = "openrouter"\n',
+        '[models."deepseek/deepseek-v4.1-flash-1214"]\nprovider = "openrouter"\n',
         encoding="utf-8",
     )
     registration = load_multidex_config(providers, models_path=models, require_token=False)

@@ -23,9 +23,9 @@ class StaticModelFallback:
 
 
 MULTIDEX_DEEPSEEK_OPENROUTER = StaticModelFallback(
-    model_ids=("deepseek/deepseek-v4.1-flash-1017",),
+    model_ids=("deepseek/deepseek-v4.1-flash-1214",),
     owner="MultiDex native provider selector",
-    provenance="OpenRouter model ID for the DeepSeek 1017 revision",
+    provenance="OpenRouter model ID for the DeepSeek 1214 revision",
     discovery_gap="provider catalogs do not expose cross-provider model-family equivalence",
 )
 

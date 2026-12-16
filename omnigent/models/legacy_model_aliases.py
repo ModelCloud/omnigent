@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from omnigent.models.model_fallbacks import MULTIDEX_DEEPSEEK_DEEPINFRA, MULTIDEX_DEEPSEEK_WAFER
+from omnigent.models.model_fallbacks import (
+    MULTIDEX_DEEPSEEK_DEEPINFRA,
+    MULTIDEX_DEEPSEEK_OPENROUTER,
+    MULTIDEX_DEEPSEEK_WAFER,
+)
 
 CANONICAL_LOCAL_MODEL = "DS v4.1 Flash 1214"
 LOCAL_MODEL_DEFAULT_EFFORT = "max"
@@ -12,7 +16,11 @@ LOCAL_MODEL_DEFAULT_EFFORT = "max"
 LEGACY_MODEL_ALIASES: dict[str, str] = {
     **{
         model.lower().replace("1214", "1017"): model
-        for model in (*MULTIDEX_DEEPSEEK_WAFER.model_ids, *MULTIDEX_DEEPSEEK_DEEPINFRA.model_ids)
+        for model in (
+            *MULTIDEX_DEEPSEEK_WAFER.model_ids,
+            *MULTIDEX_DEEPSEEK_DEEPINFRA.model_ids,
+            *MULTIDEX_DEEPSEEK_OPENROUTER.model_ids,
+        )
     },
     "ds v4.1 flash 1017": CANONICAL_LOCAL_MODEL,
     "qb/dsv4.1-flash": CANONICAL_LOCAL_MODEL,

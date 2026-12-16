@@ -39,11 +39,11 @@ def test_official_provider_table_survives_local_model_selection() -> None:
     result = _local_model_config_overrides(
         existing,
         provider="multidex",
-        model="deepseek/deepseek-v4.1-flash-1017",
+        model="deepseek/deepseek-v4.1-flash-1214",
     )
 
     assert 'model_provider="multidex"' in result
-    assert f"model={json.dumps('deepseek/deepseek-v4.1-flash-1017')}" in result
+    assert f"model={json.dumps('deepseek/deepseek-v4.1-flash-1214')}" in result
     assert _OFFICIAL_PROVIDER_TABLE in result
     # The official selection keys are replaced, not duplicated.
     assert 'model_provider="omnigent_provider"' not in result
@@ -58,7 +58,7 @@ def test_literal_provider_section_headers_are_preserved() -> None:
     ]
 
     result = _local_model_config_overrides(
-        existing, provider="multidex", model="deepseek/deepseek-v4.1-flash-1017"
+        existing, provider="multidex", model="deepseek/deepseek-v4.1-flash-1214"
     )
 
     assert "[model_providers.omnigent_provider]" in result

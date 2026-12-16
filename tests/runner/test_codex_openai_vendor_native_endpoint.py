@@ -116,7 +116,7 @@ def test_openai_vendor_model_falls_through_to_openai_when_configured(
     assert "openrouter.ai" not in rendered
 
 
-@pytest.mark.parametrize("model", ["glm-5.3", "kimi-k3", "deepseek/deepseek-v4.1-flash-1017"])
+@pytest.mark.parametrize("model", ["glm-5.3", "kimi-k3", "deepseek/deepseek-v4.1-flash-1214"])
 def test_non_openai_vendor_models_still_route_to_a_gateway(
     model: str, config_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -163,7 +163,7 @@ providers:
         ("o3", True),
         ("glm-5.3", False),
         ("kimi-k3", False),
-        ("deepseek/deepseek-v4.1-flash-1017", False),
+        ("deepseek/deepseek-v4.1-flash-1214", False),
         ("", False),
         (None, False),
     ],
