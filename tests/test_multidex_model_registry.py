@@ -42,10 +42,8 @@ def test_local_provider_inherits_tools_on_continuation(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("local_id", ["DS v4.1 Flash 1017", "DS v4.1 Flash 1214"])
-def test_deepseek_flash_defaults_max_on_local_and_high_on_hosted(
-    tmp_path: Path, local_id: str
-) -> None:
-    """DeepSeek v4.1 Flash defaults to Max locally, High on every hosted provider."""
+def test_deepseek_flash_defaults_low_on_1214_routes(tmp_path: Path, local_id: str) -> None:
+    """DeepSeek v4.1 Flash defaults to Low on 1214 providers."""
     config_path = tmp_path / "config.toml"
     config_path.write_text(
         "[model_providers.multidex]\n"
@@ -65,8 +63,8 @@ def test_deepseek_flash_defaults_max_on_local_and_high_on_hosted(
     by_provider = {row["providerId"]: row for row in with_multidex_model_picker_row([], config)}
 
     assert by_provider["multidex"]["id"] == "DS v4.1 Flash 1214"
-    assert by_provider["multidex"]["defaultReasoningEffort"] == "max"
-    assert by_provider["wafer"]["defaultReasoningEffort"] == "high"
+    assert by_provider["multidex"]["defaultReasoningEffort"] == "low"
+    assert by_provider["wafer"]["defaultReasoningEffort"] == "low"
 
 
 def test_wafer_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) -> None:
@@ -314,7 +312,7 @@ display_name = "Lab Coder"
         ("lab/coder-32b", "Lab Coder"),
     ]
     assert rows[0]["isDefault"] is True
-    assert rows[0]["defaultReasoningEffort"] == "high"
+    assert rows[0]["defaultReasoningEffort"] == "low"
     assert rows[0]["supportedReasoningEfforts"][0]["reasoningEffort"] == "none"
 
 

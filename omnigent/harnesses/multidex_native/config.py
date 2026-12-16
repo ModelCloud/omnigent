@@ -26,7 +26,7 @@ import httpx
 
 from omnigent.models.legacy_model_aliases import (
     CANONICAL_LOCAL_MODEL,
-    LOCAL_MODEL_DEFAULT_EFFORT,
+    FLASH_1214_DEFAULT_EFFORT,
     canonical_model_id,
 )
 from omnigent.models.model_fallbacks import (
@@ -58,7 +58,6 @@ DEEPINFRA_VARIANT_LABELS = {"auto": "Auto", "flex": "Flex", "priority": "Priorit
 DEEPSEEK_MODEL_LABEL = "DeepSeek v4.1 Flash"
 #: The provider id of MultiDex's own on-box endpoint.
 DEEPSEEK_LOCAL_PROVIDER = "multidex"
-DEEPSEEK_LOCAL_DEFAULT_EFFORT = LOCAL_MODEL_DEFAULT_EFFORT
 #: Default reasoning for every hosted DeepSeek v4.1 Flash provider.
 DEEPSEEK_HOSTED_DEFAULT_EFFORT = "high"
 DEEPSEEK_SELECTOR_MODELS = {
@@ -78,13 +77,9 @@ DEEPSEEK_SELECTOR_MODELS = {
 
 
 def deepseek_default_reasoning_effort(provider: str | None) -> str:
-    """Default reasoning effort for a DeepSeek v4.1 Flash picker row.
-
-    :param provider: The row's provider id, e.g. ``"multidex"``.
-    :returns: ``"max"`` for the local endpoint, else ``"high"``.
-    """
-    if provider == DEEPSEEK_LOCAL_PROVIDER:
-        return DEEPSEEK_LOCAL_DEFAULT_EFFORT
+    """Default to Low for Flash 1214 routes."""
+    if provider in {"multidex", "wafer", "deepinfra", "openrouter"}:
+        return FLASH_1214_DEFAULT_EFFORT
     return DEEPSEEK_HOSTED_DEFAULT_EFFORT
 
 
@@ -259,7 +254,6 @@ def with_multidex_model_picker_row(
                     row.setdefault(key, value)
         if family == "ds-v4.1-flash-1017":
             # Host catalogs from older MultiDex builds may still say Max.
-            # Local defaults to Low; every hosted provider defaults to High.
             row["defaultReasoningEffort"] = deepseek_default_reasoning_effort(item.provider)
         if item.model == MULTIDEX_MODEL:
             row["isDefault"] = True

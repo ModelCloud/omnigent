@@ -9,7 +9,7 @@ from omnigent.models.model_fallbacks import (
 )
 
 CANONICAL_LOCAL_MODEL = "DS v4.1 Flash 1214"
-LOCAL_MODEL_DEFAULT_EFFORT = "max"
+FLASH_1214_DEFAULT_EFFORT = "low"
 
 #: Retired id -> canonical id. Keys are matched case-insensitively on the
 #: stripped value; values are the exact spelling the live runtime uses.
