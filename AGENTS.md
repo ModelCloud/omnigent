@@ -9,6 +9,14 @@ repository. See `CONTRIBUTING.md` for the full contributor workflow.
   implementation if that avoids duplication.
 - Use descriptive names; avoid unexplained abbreviations and single-letter names.
 
+## Provider service tiers
+
+When a provider offers service tiers for a model, expose all supported tiers in
+the MultiDex terminal picker and the Omnigent web picker. Choose an explicit
+default tier when the user selects the provider without a saved choice. Keep
+each tier selectable and persistent across switches and resumes, and verify
+that it uses the provider's required request mode and tier on the wire.
+
 ## Privacy: no telemetry, tracking, or phone-home
 
 Every session subprocess runs with the opt-outs in `omnigent/privacy_env.py`:

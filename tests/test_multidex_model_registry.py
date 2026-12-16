@@ -92,7 +92,7 @@ def test_wafer_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) 
     assert set(provider) == {"base_url", "experimental_bearer_token"}
 
 
-def test_sail_registers_one_asap_deepseek_model(tmp_path: Path) -> None:
+def test_sail_registers_all_deepseek_tiers_with_asap_first(tmp_path: Path) -> None:
     config_path = tmp_path / "config.toml"
     config_path.write_text(
         "[model_providers.sail]\n"
@@ -104,13 +104,20 @@ def test_sail_registers_one_asap_deepseek_model(tmp_path: Path) -> None:
     models_path.write_text("[models]\n", encoding="utf-8")
     config = load_multidex_config(config_path, models_path=models_path)
     rows = with_multidex_model_picker_row([], config)
-    assert len(rows) == 1
-    assert rows[0]["id"] == "deepseek-ai/DeepSeek-V4.1-Flash-1214"
-    assert rows[0]["modelFamily"] == "ds-v4.1-flash-1017"
-    assert rows[0]["providerId"] == "sail"
-    assert rows[0]["variant"] == "asap"
-    assert rows[0]["variantLabel"] == "ASAP"
-    assert rows[0]["defaultReasoningEffort"] == "high"
+    assert [(row["variant"], row["variantLabel"]) for row in rows] == [
+        ("asap", "ASAP"),
+        ("balanced", "Balanced"),
+        ("flex", "Flex"),
+    ]
+    assert [row["id"] for row in rows] == [
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "sail/deepseek-v4.1-flash-1214-balanced",
+        "sail/deepseek-v4.1-flash-1214-flex",
+    ]
+    for row in rows:
+        assert row["modelFamily"] == "ds-v4.1-flash-1017"
+        assert row["providerId"] == "sail"
+        assert row["defaultReasoningEffort"] == "high"
     provider = tomllib.loads(multidex_provider_config_overrides(config)[0])["model_providers"][
         "sail"
     ]
