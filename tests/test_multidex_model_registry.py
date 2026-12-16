@@ -82,7 +82,7 @@ def test_wafer_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) 
     config = load_multidex_config(config_path, models_path=models_path)
     rows = with_multidex_model_picker_row([], config)
     assert len(rows) == 1
-    assert rows[0]["id"] == "DeepSeek-V4.1-Flash-1017"
+    assert rows[0]["id"] == "DeepSeek-V4.1-Flash-1214"
     assert rows[0]["modelFamily"] == "ds-v4.1-flash-1017"
     assert rows[0]["providerId"] == "wafer"
     assert rows[0]["variant"] == "regular"
@@ -115,7 +115,7 @@ def test_deepinfra_registers_auto_flex_and_priority_with_one_family(tmp_path: Pa
         "flex": 1.0,
         "priority": 1.1,
     }
-    auto_model = "deepinfra/deepseek-v4.1-flash-1017-auto"
+    auto_model = "deepinfra/deepseek-v4.1-flash-1214-auto"
     assert rows[0]["id"] == rows[0]["model"] == auto_model
     auto_registration = multidex_model_for_selection(config, auto_model)
     assert auto_registration is not None
@@ -136,7 +136,7 @@ def test_deepinfra_registers_auto_flex_and_priority_with_one_family(tmp_path: Pa
 
 
 def test_deepinfra_auto_live_row_is_grouped_without_local_registration() -> None:
-    auto_model = "deepinfra/deepseek-v4.1-flash-1017-auto"
+    auto_model = "deepinfra/deepseek-v4.1-flash-1214-auto"
     [row] = with_multidex_model_picker_row([{"id": auto_model}], None)
     assert row["modelFamily"] == "ds-v4.1-flash-1017"
     assert row["providerId"] == "deepinfra"

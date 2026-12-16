@@ -33,6 +33,7 @@ from omnigent.models.model_fallbacks import (
     MULTIDEX_DEEPSEEK_DEEPINFRA,
     MULTIDEX_DEEPSEEK_LITHOS,
     MULTIDEX_DEEPSEEK_OPENROUTER,
+    MULTIDEX_DEEPSEEK_WAFER,
 )
 
 MULTIDEX_CONFIG_ROOT = Path.home() / ".local" / "share" / "multidex"
@@ -47,7 +48,7 @@ MULTIDEX_SUBAGENT_CONFIG_OVERRIDES = (
 )
 
 MULTIDEX_MODEL = CANONICAL_LOCAL_MODEL
-WAFER_MODEL = "DeepSeek-V4.1-Flash-1017"
+(WAFER_MODEL,) = MULTIDEX_DEEPSEEK_WAFER.model_ids
 WAFER_US_BASE_URL = "https://us.pass.wafer.ai/v1"
 DEEPINFRA_BASE_URL = "https://api.deepinfra.com/v1/openai"
 DEEPINFRA_AUTO_MODEL, DEEPINFRA_FLEX_MODEL, DEEPINFRA_PRIORITY_MODEL = (
@@ -544,7 +545,11 @@ def load_multidex_config(
         raise ValueError("MultiDex models.toml requires [models.<model-id>] entries")
     declared_models = dict(declared_models)
     for model_id, registration in tuple(declared_models.items()):
-        if not isinstance(registration, dict) or registration.get("provider") != "multidex":
+        if not isinstance(registration, dict) or registration.get("provider") not in (
+            "multidex",
+            "wafer",
+            "deepinfra",
+        ):
             continue
         canonical = canonical_model_id(model_id)
         if canonical is not None and canonical != model_id:

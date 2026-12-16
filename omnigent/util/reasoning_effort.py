@@ -185,11 +185,18 @@ def _bare_model(model: str) -> str:
 def _deepseek_v41_selector_ids() -> tuple[str, ...]:
     """Catalog ids the MultiDex DeepSeek selector can switch a session onto."""
     from omnigent.models.model_fallbacks import (
+        MULTIDEX_DEEPSEEK_DEEPINFRA,
         MULTIDEX_DEEPSEEK_LITHOS,
         MULTIDEX_DEEPSEEK_OPENROUTER,
+        MULTIDEX_DEEPSEEK_WAFER,
     )
 
-    return (*MULTIDEX_DEEPSEEK_OPENROUTER.model_ids, *MULTIDEX_DEEPSEEK_LITHOS.model_ids)
+    return (
+        *MULTIDEX_DEEPSEEK_OPENROUTER.model_ids,
+        *MULTIDEX_DEEPSEEK_LITHOS.model_ids,
+        *MULTIDEX_DEEPSEEK_DEEPINFRA.model_ids,
+        *MULTIDEX_DEEPSEEK_WAFER.model_ids,
+    )
 
 
 def _deepseek_v41_keys() -> frozenset[str]:
@@ -212,7 +219,11 @@ def _deepseek_v41_keys() -> frozenset[str]:
 _DEEPSEEK_V41_UNSUPPORTED = frozenset({"minimal", "medium", "xhigh", "ultra"})
 
 _DEEPSEEK_V41_LOCAL_KEYS = frozenset(
-    _bare_model(model) for model in (CANONICAL_LOCAL_MODEL, *LEGACY_MODEL_ALIASES)
+    _bare_model(model)
+    for model in (
+        CANONICAL_LOCAL_MODEL,
+        *(key for key, value in LEGACY_MODEL_ALIASES.items() if value == CANONICAL_LOCAL_MODEL),
+    )
 )
 
 

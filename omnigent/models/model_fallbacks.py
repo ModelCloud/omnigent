@@ -42,13 +42,13 @@ MULTIDEX_DEEPSEEK_LITHOS = StaticModelFallback(
 
 MULTIDEX_DEEPSEEK_DEEPINFRA = StaticModelFallback(
     model_ids=(
-        "deepinfra/deepseek-v4.1-flash-1017-auto",
-        "deepinfra/deepseek-v4.1-flash-1017-flex",
-        "deepinfra/deepseek-v4.1-flash-1017-priority",
+        "deepinfra/deepseek-v4.1-flash-1214-auto",
+        "deepinfra/deepseek-v4.1-flash-1214-flex",
+        "deepinfra/deepseek-v4.1-flash-1214-priority",
     ),
     owner="MultiDex native provider selector",
     provenance=(
-        "DeepInfra /models and Responses probes for the 1017 checkpoint; MultiDex service-tier IDs"
+        "DeepInfra /models and Responses probes for the 1214 checkpoint; MultiDex service-tier IDs"
     ),
     discovery_gap=(
         "the wire catalog lists one checkpoint but does not identify selectable service tiers"
@@ -275,3 +275,11 @@ BACKGROUND_TITLE_CLAUDE_ECONOMY_MODEL = _BACKGROUND_TITLE_FALLBACKS["claude"].mo
 
 #: The codex-family arm background session titles pin.
 BACKGROUND_TITLE_CODEX_ECONOMY_MODEL = _BACKGROUND_TITLE_FALLBACKS["codex"].model_ids[0]
+
+
+MULTIDEX_DEEPSEEK_WAFER = StaticModelFallback(
+    model_ids=("DeepSeek-V4.1-Flash-1214",),
+    owner="MultiDex native provider selector",
+    provenance="Wafer US model catalog",
+    discovery_gap="The picker requires a single regular-speed Wafer route",
+)

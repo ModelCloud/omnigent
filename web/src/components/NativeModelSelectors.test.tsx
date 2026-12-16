@@ -119,7 +119,7 @@ it("selects a provider's regular model atomically and only shows its available s
 it("groups Wafer beside Local at speed 1.0", async () => {
   const change = vi.fn();
   const wafer: NativeModelOption = {
-    id: "DeepSeek-V4.1-Flash-1017",
+    id: "DeepSeek-V4.1-Flash-1214",
     modelFamily: "ds",
     modelLabel: "DeepSeek v4.1 Flash",
     providerId: "wafer",
@@ -145,7 +145,7 @@ it("groups Wafer beside Local at speed 1.0", async () => {
     "Lithos",
   ]);
   fireEvent.click(await screen.findByRole("option", { name: "Wafer, speed 1.0" }));
-  expect(change).toHaveBeenCalledWith("DeepSeek-V4.1-Flash-1017");
+  expect(change).toHaveBeenCalledWith("DeepSeek-V4.1-Flash-1214");
 });
 
 it("defaults DeepInfra to Auto and still offers Flex and Priority", async () => {
@@ -157,7 +157,7 @@ it("defaults DeepInfra to Auto and still offers Flex and Priority", async () => 
       ["priority", 1.1],
     ] as const
   ).map(([variant, speed]): NativeModelOption => ({
-    id: `deepinfra/deepseek-v4.1-flash-1017-${variant}`,
+    id: `deepinfra/deepseek-v4.1-flash-1214-${variant}`,
     modelFamily: "ds",
     modelLabel: "DeepSeek v4.1 Flash",
     providerId: "deepinfra",
