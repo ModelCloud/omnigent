@@ -188,6 +188,7 @@ def _deepseek_v41_selector_ids() -> tuple[str, ...]:
         MULTIDEX_DEEPSEEK_DEEPINFRA,
         MULTIDEX_DEEPSEEK_LITHOS,
         MULTIDEX_DEEPSEEK_OPENROUTER,
+        MULTIDEX_DEEPSEEK_SAIL,
         MULTIDEX_DEEPSEEK_WAFER,
     )
 
@@ -195,6 +196,7 @@ def _deepseek_v41_selector_ids() -> tuple[str, ...]:
         *MULTIDEX_DEEPSEEK_OPENROUTER.model_ids,
         *MULTIDEX_DEEPSEEK_LITHOS.model_ids,
         *MULTIDEX_DEEPSEEK_DEEPINFRA.model_ids,
+        *MULTIDEX_DEEPSEEK_SAIL.model_ids,
         *MULTIDEX_DEEPSEEK_WAFER.model_ids,
     )
 
@@ -363,7 +365,7 @@ def effort_for_model_switch(
 
     The no-effort answer comes from :attr:`ModelEffortCaps.switch_default` when
     it names the model, and otherwise from ``fallback``. That lets the local
-    DeepSeek Flash 1214 routes default to ``low``
+    DeepSeek Flash 1214 routes default to ``high``
     and an explicitly unsupported request still clamps to ``high``.
 
     :param caps: Effort ceilings to clamp against; ``None`` uses this

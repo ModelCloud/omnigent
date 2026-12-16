@@ -33,6 +33,7 @@ from omnigent.models.model_fallbacks import (
     MULTIDEX_DEEPSEEK_DEEPINFRA,
     MULTIDEX_DEEPSEEK_LITHOS,
     MULTIDEX_DEEPSEEK_OPENROUTER,
+    MULTIDEX_DEEPSEEK_SAIL,
     MULTIDEX_DEEPSEEK_WAFER,
 )
 
@@ -49,7 +50,9 @@ MULTIDEX_SUBAGENT_CONFIG_OVERRIDES = (
 
 MULTIDEX_MODEL = CANONICAL_LOCAL_MODEL
 (WAFER_MODEL,) = MULTIDEX_DEEPSEEK_WAFER.model_ids
+(SAIL_MODEL,) = MULTIDEX_DEEPSEEK_SAIL.model_ids
 WAFER_US_BASE_URL = "https://us.pass.wafer.ai/v1"
+SAIL_BASE_URL = "https://api.sailresearch.com/v1"
 DEEPINFRA_BASE_URL = "https://api.deepinfra.com/v1/openai"
 DEEPINFRA_AUTO_MODEL, DEEPINFRA_FLEX_MODEL, DEEPINFRA_PRIORITY_MODEL = (
     MULTIDEX_DEEPSEEK_DEEPINFRA.model_ids
@@ -63,6 +66,7 @@ DEEPSEEK_HOSTED_DEFAULT_EFFORT = "high"
 DEEPSEEK_SELECTOR_MODELS = {
     MULTIDEX_MODEL: ("multidex", "regular"),
     WAFER_MODEL: ("wafer", "regular"),
+    SAIL_MODEL: ("sail", "regular"),
     DEEPINFRA_AUTO_MODEL: ("deepinfra", "auto"),
     DEEPINFRA_FLEX_MODEL: ("deepinfra", "flex"),
     DEEPINFRA_PRIORITY_MODEL: ("deepinfra", "priority"),
@@ -77,8 +81,8 @@ DEEPSEEK_SELECTOR_MODELS = {
 
 
 def deepseek_default_reasoning_effort(provider: str | None) -> str:
-    """Default to Low for Flash 1214 routes."""
-    if provider in {"multidex", "wafer", "deepinfra", "openrouter"}:
+    """Default to High for every Flash 1214 route."""
+    if provider in {"multidex", "wafer", "sail", "deepinfra", "openrouter"}:
         return FLASH_1214_DEFAULT_EFFORT
     return DEEPSEEK_HOSTED_DEFAULT_EFFORT
 
@@ -111,7 +115,7 @@ MULTIDEX_BUILTIN_PROVIDER_OVERRIDE_FIELDS = frozenset(
 )
 
 # Built-in gateway providers accept only the limited override fields above.
-MULTIDEX_BUILTIN_PROVIDER_IDS = frozenset({"openrouter", "lithos", "wafer", "deepinfra"})
+MULTIDEX_BUILTIN_PROVIDER_IDS = frozenset({"openrouter", "lithos", "wafer", "sail", "deepinfra"})
 
 # The variable older MultiDex builds read a built-in gateway's bearer from.
 #
@@ -366,7 +370,7 @@ def multidex_runtime_provider_id(provider: str) -> str:
     """Map a MultiDex config name into a private Codex provider namespace."""
     # These endpoint ids are also inferred by MultiDex during live switches.
     # Other registrations must not shadow official or gateway providers.
-    if provider in {"multidex", "wafer", "deepinfra", "openrouter", "lithos"}:
+    if provider in {"multidex", "wafer", "sail", "deepinfra", "openrouter", "lithos"}:
         return provider
     slug = re.sub(r"[^A-Za-z0-9_-]+", "-", provider).strip("-_")[:24] or "provider"
     digest = hashlib.sha256(provider.encode("utf-8")).hexdigest()[:10]
@@ -470,7 +474,7 @@ def multidex_provider_config_overrides(config: MultiDexConfig) -> tuple[str, ...
             # token through a command and drop every other non-default field.
             # Older builds still resolve their default ``env_key`` first; the
             # launcher forwards that variable alongside this table.
-            if model.provider in {"wafer", "deepinfra"}:
+            if model.provider in {"wafer", "sail", "deepinfra"}:
                 provider_config.pop("auth", None)
                 provider_config.pop("wire_api", None)
                 provider_config.pop("requires_openai_auth", None)
@@ -547,6 +551,7 @@ def load_multidex_config(
         if not isinstance(registration, dict) or registration.get("provider") not in (
             "multidex",
             "wafer",
+            "sail",
             "deepinfra",
             "openrouter",
         ):
@@ -577,6 +582,16 @@ def load_multidex_config(
             WAFER_MODEL,
             {
                 "provider": "wafer",
+                "model_family": "ds-v4.1-flash-1017",
+                "model_label": DEEPSEEK_MODEL_LABEL,
+                "variant": "regular",
+            },
+        )
+    if isinstance(providers.get("sail"), dict):
+        declared_models.setdefault(
+            SAIL_MODEL,
+            {
+                "provider": "sail",
                 "model_family": "ds-v4.1-flash-1017",
                 "model_label": DEEPSEEK_MODEL_LABEL,
                 "variant": "regular",
@@ -624,6 +639,13 @@ def load_multidex_config(
                 "requires_openai_auth": False,
                 **(provider or {}),
             }
+        if provider_name == "sail" and (provider is None or isinstance(provider, dict)):
+            provider = {
+                "base_url": SAIL_BASE_URL,
+                "wire_api": "responses",
+                "requires_openai_auth": False,
+                **(provider or {}),
+            }
         if provider_name == "deepinfra" and (provider is None or isinstance(provider, dict)):
             provider = {
                 "base_url": DEEPINFRA_BASE_URL,
@@ -662,6 +684,8 @@ def load_multidex_config(
             raise ValueError(f"MultiDex provider {provider_name!r} base_url must be HTTP(S)")
         if provider_name == "wafer" and base_url.rstrip("/") != WAFER_US_BASE_URL:
             raise ValueError("MultiDex Wafer provider must use the US endpoint")
+        if provider_name == "sail" and base_url.rstrip("/") != SAIL_BASE_URL:
+            raise ValueError("MultiDex Sail provider must use the Sail API endpoint")
         if provider_name == "deepinfra" and base_url.rstrip("/") != DEEPINFRA_BASE_URL:
             raise ValueError("MultiDex DeepInfra provider must use the DeepInfra API endpoint")
         parsed = urlparse(base_url)

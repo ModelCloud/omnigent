@@ -5,11 +5,12 @@ from __future__ import annotations
 from omnigent.models.model_fallbacks import (
     MULTIDEX_DEEPSEEK_DEEPINFRA,
     MULTIDEX_DEEPSEEK_OPENROUTER,
+    MULTIDEX_DEEPSEEK_SAIL,
     MULTIDEX_DEEPSEEK_WAFER,
 )
 
 CANONICAL_LOCAL_MODEL = "DS v4.1 Flash 1214"
-FLASH_1214_DEFAULT_EFFORT = "low"
+FLASH_1214_DEFAULT_EFFORT = "high"
 
 #: Retired id -> canonical id. Keys are matched case-insensitively on the
 #: stripped value; values are the exact spelling the live runtime uses.
@@ -18,6 +19,7 @@ LEGACY_MODEL_ALIASES: dict[str, str] = {
         model.lower().replace("1214", "1017"): model
         for model in (
             *MULTIDEX_DEEPSEEK_WAFER.model_ids,
+            *MULTIDEX_DEEPSEEK_SAIL.model_ids,
             *MULTIDEX_DEEPSEEK_DEEPINFRA.model_ids,
             *MULTIDEX_DEEPSEEK_OPENROUTER.model_ids,
         )

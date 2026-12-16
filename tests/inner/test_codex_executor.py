@@ -5583,6 +5583,8 @@ def test_materialize_codex_provider_config_keeps_builtin_provider_tables_compati
         '[model_providers.wafer]\nbase_url = "https://us.pass.wafer.ai/v1"\n'
         'experimental_bearer_token = "test-token"\nrequest_max_retries = 7\n'
         "stream_max_retries = 7\nstream_idle_timeout_ms = 120000\n\n"
+        '[model_providers.sail]\nbase_url = "https://api.sailresearch.com/v1"\n'
+        'experimental_bearer_token = "test-token"\nrequest_max_retries = 7\n\n'
         '[model_providers.deepinfra]\nbase_url = "https://api.deepinfra.com/v1/openai"\n'
         'experimental_bearer_token = "test-token"\nrequest_max_retries = 7\n\n'
         '[model_providers.gateway]\nname = "Gateway"\nbase_url = "https://example.test"\n'
@@ -5595,6 +5597,10 @@ def test_materialize_codex_provider_config_keeps_builtin_provider_tables_compati
     assert config["model_providers"]["amazon-bedrock"] == {"aws": {"region": "us-east-1"}}
     assert config["model_providers"]["wafer"] == {
         "base_url": "https://us.pass.wafer.ai/v1",
+        "experimental_bearer_token": "test-token",
+    }
+    assert config["model_providers"]["sail"] == {
+        "base_url": "https://api.sailresearch.com/v1",
         "experimental_bearer_token": "test-token",
     }
     assert config["model_providers"]["deepinfra"] == {

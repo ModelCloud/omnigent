@@ -131,6 +131,7 @@ def test_multidex_turn_refreshes_runtime_context_capability(
     ("provider", "model"),
     [
         ("wafer", "DeepSeek-V4.1-Flash-1214"),
+        ("sail", "deepseek-ai/DeepSeek-V4.1-Flash-1214"),
         ("deepinfra", "deepinfra/deepseek-v4.1-flash-1214-flex"),
         ("deepinfra", "deepinfra/deepseek-v4.1-flash-1214-priority"),
         ("openrouter", "deepseek/deepseek-v4.1-flash-1214"),

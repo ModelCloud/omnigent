@@ -283,3 +283,11 @@ MULTIDEX_DEEPSEEK_WAFER = StaticModelFallback(
     provenance="Wafer US model catalog",
     discovery_gap="The picker requires a single regular-speed Wafer route",
 )
+
+
+MULTIDEX_DEEPSEEK_SAIL = StaticModelFallback(
+    model_ids=("deepseek-ai/DeepSeek-V4.1-Flash-1214",),
+    owner="MultiDex native provider selector",
+    provenance="Sail Research /v1/models catalog and live Responses probe",
+    discovery_gap="The picker requires a single regular-speed Sail route",
+)
