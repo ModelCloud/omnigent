@@ -43,12 +43,15 @@ export function resolveModelSelection(
   const findVariant = (value: string) => providers.find((row) => variantId(row) === value);
   const deepInfra = (value: string) =>
     providers.find((row) => providerId(row) === "deepinfra" && variantId(row) === value);
+  const sailAsap = providers.find((row) => providerId(row) === "sail" && variantId(row) === "asap");
   const regular = findVariant("regular");
   return (
     (variant === undefined ? undefined : findVariant(variant)) ??
+    (provider === "sail" ? sailAsap : undefined) ??
     (provider === "deepinfra" ? undefined : regular) ??
     deepInfra("auto") ??
     deepInfra("flex") ??
-    regular
+    regular ??
+    sailAsap
   );
 }
