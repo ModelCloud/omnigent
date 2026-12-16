@@ -1084,10 +1084,9 @@ async def _multidex_runtime_settings_overrides(
 ) -> dict[str, object]:
     """Attach a freshly-discovered MultiDex context budget to a new turn.
 
-    MultiDex deployments can change their serving context window without a
-    client upgrade. Query the local model's capacity for every DeepSeek
-    provider variant so switching providers keeps one context and compaction
-    budget. Official Codex models never read this session file.
+    The Local deployment can change its serving context window without a
+    client upgrade. Refresh its capacity only for Local turns. Hosted
+    DeepSeek routes use their own catalog budgets.
     """
     from omnigent.harnesses.multidex_native.config import (
         DEEPSEEK_SELECTOR_MODELS,
@@ -1136,14 +1135,14 @@ async def _multidex_runtime_settings_overrides(
                 )
             if has_model_selection:
                 overrides["modelProvider"] = multidex_runtime_provider_id(registration.provider)
-            is_deepseek = (
-                registration.model in DEEPSEEK_SELECTOR_MODELS
-                or registration.model_family == "ds-v4.1-flash-1017"
-            )
             selected_config = None
-            if is_deepseek:
+            if registration.model == MULTIDEX_MODEL and registration.provider == "multidex":
                 selected_config = multidex
-            elif registration.discover_capabilities:
+            elif (
+                registration.discover_capabilities
+                and registration.model not in DEEPSEEK_SELECTOR_MODELS
+                and registration.model_family != "ds-v4.1-flash-1017"
+            ):
                 selected_config = dataclasses.replace(
                     multidex,
                     local_model=registration.model,
