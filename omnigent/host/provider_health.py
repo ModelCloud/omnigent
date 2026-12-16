@@ -196,6 +196,7 @@ BUILTIN_PROVIDER_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "lithos": "https://api.lithosai.cloud/v1",
+    "sail": "https://api.sailresearch.com/v1",
 }
 
 # Host and runner are separate processes; one TTL cache per process still

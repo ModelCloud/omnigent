@@ -42,8 +42,8 @@ def test_local_provider_inherits_tools_on_continuation(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("local_id", ["DS v4.1 Flash 1017", "DS v4.1 Flash 1214"])
-def test_deepseek_flash_defaults_low_on_1214_routes(tmp_path: Path, local_id: str) -> None:
-    """DeepSeek v4.1 Flash defaults to Low on 1214 providers."""
+def test_deepseek_flash_defaults_high_on_1214_routes(tmp_path: Path, local_id: str) -> None:
+    """DeepSeek v4.1 Flash defaults to High on every 1214 provider."""
     config_path = tmp_path / "config.toml"
     config_path.write_text(
         "[model_providers.multidex]\n"
@@ -63,8 +63,8 @@ def test_deepseek_flash_defaults_low_on_1214_routes(tmp_path: Path, local_id: st
     by_provider = {row["providerId"]: row for row in with_multidex_model_picker_row([], config)}
 
     assert by_provider["multidex"]["id"] == "DS v4.1 Flash 1214"
-    assert by_provider["multidex"]["defaultReasoningEffort"] == "low"
-    assert by_provider["wafer"]["defaultReasoningEffort"] == "low"
+    assert by_provider["multidex"]["defaultReasoningEffort"] == "high"
+    assert by_provider["wafer"]["defaultReasoningEffort"] == "high"
 
 
 def test_wafer_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) -> None:
@@ -87,6 +87,31 @@ def test_wafer_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) 
     assert rows[0]["speed"] == 1.0
     provider = tomllib.loads(multidex_provider_config_overrides(config)[0])["model_providers"][
         "wafer"
+    ]
+    assert provider["experimental_bearer_token"] == "test-token"
+    assert set(provider) == {"base_url", "experimental_bearer_token"}
+
+
+def test_sail_registers_one_standard_deepseek_model_with_speed(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        "[model_providers.sail]\n"
+        'base_url = "https://api.sailresearch.com/v1"\n'
+        'experimental_bearer_token = "test-token"\n',
+        encoding="utf-8",
+    )
+    models_path = tmp_path / "models.toml"
+    models_path.write_text("[models]\n", encoding="utf-8")
+    config = load_multidex_config(config_path, models_path=models_path)
+    rows = with_multidex_model_picker_row([], config)
+    assert len(rows) == 1
+    assert rows[0]["id"] == "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+    assert rows[0]["modelFamily"] == "ds-v4.1-flash-1017"
+    assert rows[0]["providerId"] == "sail"
+    assert rows[0]["variant"] == "regular"
+    assert rows[0]["defaultReasoningEffort"] == "high"
+    provider = tomllib.loads(multidex_provider_config_overrides(config)[0])["model_providers"][
+        "sail"
     ]
     assert provider["experimental_bearer_token"] == "test-token"
     assert set(provider) == {"base_url", "experimental_bearer_token"}
@@ -118,7 +143,7 @@ def test_deepinfra_registers_auto_flex_and_priority_with_one_family(tmp_path: Pa
     auto_registration = multidex_model_for_selection(config, auto_model)
     assert auto_registration is not None
     assert auto_registration.provider == "deepinfra"
-    assert {row["defaultReasoningEffort"] for row in rows} == {"low"}
+    assert {row["defaultReasoningEffort"] for row in rows} == {"high"}
     assert all(
         [level["reasoningEffort"] for level in row["supportedReasoningEfforts"]]
         == ["none", "low", "medium", "high", "max"]
@@ -236,7 +261,7 @@ def test_openrouter_registration_keeps_native_routing_and_picker_metadata(
             "modelLabel": "DeepSeek v4.1 Flash",
             "providerId": "openrouter",
             "variant": "regular",
-            "defaultReasoningEffort": "low",
+            "defaultReasoningEffort": "high",
             "supportedReasoningEfforts": [
                 {"reasoningEffort": "none", "description": "off"},
                 *source["supportedReasoningEfforts"][1:],
@@ -312,7 +337,7 @@ display_name = "Lab Coder"
         ("lab/coder-32b", "Lab Coder"),
     ]
     assert rows[0]["isDefault"] is True
-    assert rows[0]["defaultReasoningEffort"] == "low"
+    assert rows[0]["defaultReasoningEffort"] == "high"
     assert rows[0]["supportedReasoningEfforts"][0]["reasoningEffort"] == "none"
 
 

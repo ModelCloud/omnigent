@@ -1839,7 +1839,7 @@ def materialize_codex_provider_config(
     for provider_name, provider_config in list(providers.items()):
         if not isinstance(provider_config, MutableMapping):
             continue
-        if provider_name in {"wafer", "deepinfra"}:
+        if provider_name in {"wafer", "sail", "deepinfra"}:
             # Remove fields stamped into older private homes before Codex reads them.
             for key in tuple(provider_config):
                 if key not in {"base_url", "auth", "http_headers", "experimental_bearer_token"}:
