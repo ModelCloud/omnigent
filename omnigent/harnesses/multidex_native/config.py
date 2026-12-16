@@ -53,6 +53,7 @@ MULTIDEX_MODEL = CANONICAL_LOCAL_MODEL
 (SAIL_MODEL,) = MULTIDEX_DEEPSEEK_SAIL.model_ids
 WAFER_US_BASE_URL = "https://us.pass.wafer.ai/v1"
 SAIL_BASE_URL = "https://api.sailresearch.com/v1"
+SAIL_DEFAULT_VARIANT = "asap"
 DEEPINFRA_BASE_URL = "https://api.deepinfra.com/v1/openai"
 DEEPINFRA_AUTO_MODEL, DEEPINFRA_FLEX_MODEL, DEEPINFRA_PRIORITY_MODEL = (
     MULTIDEX_DEEPSEEK_DEEPINFRA.model_ids
@@ -66,7 +67,7 @@ DEEPSEEK_HOSTED_DEFAULT_EFFORT = "high"
 DEEPSEEK_SELECTOR_MODELS = {
     MULTIDEX_MODEL: ("multidex", "regular"),
     WAFER_MODEL: ("wafer", "regular"),
-    SAIL_MODEL: ("sail", "regular"),
+    SAIL_MODEL: ("sail", SAIL_DEFAULT_VARIANT),
     DEEPINFRA_AUTO_MODEL: ("deepinfra", "auto"),
     DEEPINFRA_FLEX_MODEL: ("deepinfra", "flex"),
     DEEPINFRA_PRIORITY_MODEL: ("deepinfra", "priority"),
@@ -308,6 +309,8 @@ def with_multidex_model_picker_row(
             label = DEEPINFRA_VARIANT_LABELS.get(str(row.get("variant", "")))
             if label is not None:
                 row["variantLabel"] = label
+        if row.get("providerId") == "sail" and row.get("variant") == SAIL_DEFAULT_VARIANT:
+            row["variantLabel"] = "ASAP"
         # Omnigent stores disabled reasoning as ``none``; ``off`` is a reset
         # alias in its session API, but an explicit native MultiDex effort.
         if row.get("defaultReasoningEffort") == "off":
@@ -483,6 +486,8 @@ def multidex_provider_config_overrides(config: MultiDexConfig) -> tuple[str, ...
                     model.provider, model.provider_config
                 )
                 provider_config.pop("experimental_bearer_token", None)
+            if model.provider == "sail":
+                provider_config["http_headers"] = {"X-Sail-Service-Tier": SAIL_DEFAULT_VARIANT}
             provider_config = {
                 key: value
                 for key, value in provider_config.items()
@@ -594,7 +599,7 @@ def load_multidex_config(
                 "provider": "sail",
                 "model_family": "ds-v4.1-flash-1017",
                 "model_label": DEEPSEEK_MODEL_LABEL,
-                "variant": "regular",
+                "variant": SAIL_DEFAULT_VARIANT,
             },
         )
     if isinstance(providers.get("deepinfra"), dict):
