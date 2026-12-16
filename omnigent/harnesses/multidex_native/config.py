@@ -50,10 +50,10 @@ MULTIDEX_SUBAGENT_CONFIG_OVERRIDES = (
 
 MULTIDEX_MODEL = CANONICAL_LOCAL_MODEL
 (WAFER_MODEL,) = MULTIDEX_DEEPSEEK_WAFER.model_ids
-(SAIL_MODEL,) = MULTIDEX_DEEPSEEK_SAIL.model_ids
+SAIL_VARIANT_LABELS = {"asap": "ASAP", "balanced": "Balanced", "flex": "Flex"}
+SAIL_MODELS = dict(zip(MULTIDEX_DEEPSEEK_SAIL.model_ids, SAIL_VARIANT_LABELS, strict=True))
 WAFER_US_BASE_URL = "https://us.pass.wafer.ai/v1"
 SAIL_BASE_URL = "https://api.sailresearch.com/v1"
-SAIL_DEFAULT_VARIANT = "asap"
 DEEPINFRA_BASE_URL = "https://api.deepinfra.com/v1/openai"
 DEEPINFRA_AUTO_MODEL, DEEPINFRA_FLEX_MODEL, DEEPINFRA_PRIORITY_MODEL = (
     MULTIDEX_DEEPSEEK_DEEPINFRA.model_ids
@@ -67,7 +67,7 @@ DEEPSEEK_HOSTED_DEFAULT_EFFORT = "high"
 DEEPSEEK_SELECTOR_MODELS = {
     MULTIDEX_MODEL: ("multidex", "regular"),
     WAFER_MODEL: ("wafer", "regular"),
-    SAIL_MODEL: ("sail", SAIL_DEFAULT_VARIANT),
+    **{model: ("sail", variant) for model, variant in SAIL_MODELS.items()},
     DEEPINFRA_AUTO_MODEL: ("deepinfra", "auto"),
     DEEPINFRA_FLEX_MODEL: ("deepinfra", "flex"),
     DEEPINFRA_PRIORITY_MODEL: ("deepinfra", "priority"),
@@ -309,8 +309,10 @@ def with_multidex_model_picker_row(
             label = DEEPINFRA_VARIANT_LABELS.get(str(row.get("variant", "")))
             if label is not None:
                 row["variantLabel"] = label
-        if row.get("providerId") == "sail" and row.get("variant") == SAIL_DEFAULT_VARIANT:
-            row["variantLabel"] = "ASAP"
+        if row.get("providerId") == "sail":
+            label = SAIL_VARIANT_LABELS.get(str(row.get("variant", "")))
+            if label is not None:
+                row["variantLabel"] = label
         # Omnigent stores disabled reasoning as ``none``; ``off`` is a reset
         # alias in its session API, but an explicit native MultiDex effort.
         if row.get("defaultReasoningEffort") == "off":
@@ -487,7 +489,7 @@ def multidex_provider_config_overrides(config: MultiDexConfig) -> tuple[str, ...
                 )
                 provider_config.pop("experimental_bearer_token", None)
             if model.provider == "sail":
-                provider_config["http_headers"] = {"X-Sail-Service-Tier": SAIL_DEFAULT_VARIANT}
+                provider_config["http_headers"] = {"X-Sail-Service-Tier": "asap"}
             provider_config = {
                 key: value
                 for key, value in provider_config.items()
@@ -593,15 +595,16 @@ def load_multidex_config(
             },
         )
     if isinstance(providers.get("sail"), dict):
-        declared_models.setdefault(
-            SAIL_MODEL,
-            {
-                "provider": "sail",
-                "model_family": "ds-v4.1-flash-1017",
-                "model_label": DEEPSEEK_MODEL_LABEL,
-                "variant": SAIL_DEFAULT_VARIANT,
-            },
-        )
+        for model_id, variant in SAIL_MODELS.items():
+            declared_models.setdefault(
+                model_id,
+                {
+                    "provider": "sail",
+                    "model_family": "ds-v4.1-flash-1017",
+                    "model_label": DEEPSEEK_MODEL_LABEL,
+                    "variant": variant,
+                },
+            )
     if isinstance(providers.get("deepinfra"), dict):
         for model_id, (provider_id, variant) in DEEPSEEK_SELECTOR_MODELS.items():
             if provider_id == "deepinfra":

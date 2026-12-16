@@ -148,28 +148,45 @@ it("groups Wafer beside Local at speed 1.0", async () => {
   expect(change).toHaveBeenCalledWith("DeepSeek-V4.1-Flash-1214");
 });
 
-it("shows Sail with its display name and routes to its registered model", async () => {
+it("defaults Sail to ASAP and lets users choose Balanced or Flex", async () => {
   const change = vi.fn();
-  const sail: NativeModelOption = {
-    id: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+  const sail = (
+    [
+      ["asap", "ASAP", "deepseek-ai/DeepSeek-V4.1-Flash-1214"],
+      ["balanced", "Balanced", "sail/deepseek-v4.1-flash-1214-balanced"],
+      ["flex", "Flex", "sail/deepseek-v4.1-flash-1214-flex"],
+    ] as const
+  ).map(([variant, variantLabel, id]): NativeModelOption => ({
+    id,
     modelFamily: "ds",
     modelLabel: "DeepSeek v4.1 Flash",
     providerId: "sail",
-    variant: "asap",
-    variantLabel: "ASAP",
+    variant,
+    variantLabel,
+  }));
+  const props = {
+    options: [...options, ...sail],
+    selectedModel: "local-1017",
+    effort: null,
+    onModelChange: change,
+    onEffortChange: vi.fn(),
   };
-  render(
-    <NativeModelSelectors
-      options={[...options, sail]}
-      selectedModel="local-1017"
-      effort={null}
-      onModelChange={change}
-      onEffortChange={vi.fn()}
-    />,
-  );
+  const { rerender } = render(<NativeModelSelectors {...props} />);
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Provider" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Sail" }));
-  expect(change).toHaveBeenCalledWith(sail.id);
+  expect(change).toHaveBeenLastCalledWith(sail[0].id);
+
+  for (const [prior, next] of [
+    [sail[0], sail[1]],
+    [sail[1], sail[2]],
+  ]) {
+    rerender(<NativeModelSelectors {...props} selectedModel={prior.id} />);
+    const variant = screen.getByRole("combobox", { name: "Variant" });
+    expect(variant.textContent).toBe(prior.variantLabel);
+    fireEvent.keyDown(variant, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: next.variantLabel }));
+    expect(change).toHaveBeenLastCalledWith(next.id);
+  }
 });
 
 it("defaults DeepInfra to Auto and still offers Flex and Priority", async () => {
