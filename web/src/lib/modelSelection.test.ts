@@ -8,7 +8,7 @@ import type { NativeModelOption } from "./types";
 
 const rows: NativeModelOption[] = [
   { id: "DS v4.1 Flash 1214", modelFamily: "ds", providerId: "multidex" },
-  { id: "deepseek/deepseek-v4.1-flash-1017", modelFamily: "ds", providerId: "openrouter" },
+  { id: "deepseek/deepseek-v4.1-flash-1214", modelFamily: "ds", providerId: "openrouter" },
   {
     id: "deepseek-ai/DeepSeek-V4.1-Flash-fast",
     modelFamily: "ds",

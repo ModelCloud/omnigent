@@ -170,12 +170,12 @@ async def test_child_inherits_confirmed_provider_variant_after_parent_switch(
             "agent_id": "ag_parent",
             "harness": "codex-native",
             "model_override": "gpt-6-sol",
-            "reported_model": "deepinfra/deepseek-v4.1-flash-1017-priority",
-            "llm_model": "deepinfra/deepseek-v4.1-flash-1017-priority",
+            "reported_model": "deepinfra/deepseek-v4.1-flash-1214-priority",
+            "llm_model": "deepinfra/deepseek-v4.1-flash-1214-priority",
             "reasoning_effort": "high",
         },
     )
-    assert bodies[0]["model_override"] == "deepinfra/deepseek-v4.1-flash-1017-priority"
+    assert bodies[0]["model_override"] == "deepinfra/deepseek-v4.1-flash-1214-priority"
     assert bodies[0]["reasoning_effort"] == "high"
 
 

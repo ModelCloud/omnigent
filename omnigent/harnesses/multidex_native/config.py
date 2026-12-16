@@ -26,13 +26,14 @@ import httpx
 
 from omnigent.models.legacy_model_aliases import (
     CANONICAL_LOCAL_MODEL,
-    LOCAL_MODEL_DEFAULT_EFFORT,
+    FLASH_1214_DEFAULT_EFFORT,
     canonical_model_id,
 )
 from omnigent.models.model_fallbacks import (
     MULTIDEX_DEEPSEEK_DEEPINFRA,
     MULTIDEX_DEEPSEEK_LITHOS,
     MULTIDEX_DEEPSEEK_OPENROUTER,
+    MULTIDEX_DEEPSEEK_WAFER,
 )
 
 MULTIDEX_CONFIG_ROOT = Path.home() / ".local" / "share" / "multidex"
@@ -47,7 +48,7 @@ MULTIDEX_SUBAGENT_CONFIG_OVERRIDES = (
 )
 
 MULTIDEX_MODEL = CANONICAL_LOCAL_MODEL
-WAFER_MODEL = "DeepSeek-V4.1-Flash-1017"
+(WAFER_MODEL,) = MULTIDEX_DEEPSEEK_WAFER.model_ids
 WAFER_US_BASE_URL = "https://us.pass.wafer.ai/v1"
 DEEPINFRA_BASE_URL = "https://api.deepinfra.com/v1/openai"
 DEEPINFRA_AUTO_MODEL, DEEPINFRA_FLEX_MODEL, DEEPINFRA_PRIORITY_MODEL = (
@@ -57,7 +58,6 @@ DEEPINFRA_VARIANT_LABELS = {"auto": "Auto", "flex": "Flex", "priority": "Priorit
 DEEPSEEK_MODEL_LABEL = "DeepSeek v4.1 Flash"
 #: The provider id of MultiDex's own on-box endpoint.
 DEEPSEEK_LOCAL_PROVIDER = "multidex"
-DEEPSEEK_LOCAL_DEFAULT_EFFORT = LOCAL_MODEL_DEFAULT_EFFORT
 #: Default reasoning for every hosted DeepSeek v4.1 Flash provider.
 DEEPSEEK_HOSTED_DEFAULT_EFFORT = "high"
 DEEPSEEK_SELECTOR_MODELS = {
@@ -77,13 +77,9 @@ DEEPSEEK_SELECTOR_MODELS = {
 
 
 def deepseek_default_reasoning_effort(provider: str | None) -> str:
-    """Default reasoning effort for a DeepSeek v4.1 Flash picker row.
-
-    :param provider: The row's provider id, e.g. ``"multidex"``.
-    :returns: ``"max"`` for the local endpoint, else ``"high"``.
-    """
-    if provider == DEEPSEEK_LOCAL_PROVIDER:
-        return DEEPSEEK_LOCAL_DEFAULT_EFFORT
+    """Default to Low for Flash 1214 routes."""
+    if provider in {"multidex", "wafer", "deepinfra", "openrouter"}:
+        return FLASH_1214_DEFAULT_EFFORT
     return DEEPSEEK_HOSTED_DEFAULT_EFFORT
 
 
@@ -224,7 +220,10 @@ def with_multidex_model_picker_row(
     """
     registered_rows: list[dict[str, object]] = []
     models = multidex_models(config) if config is not None else ()
-    registered_ids = {item.model for item in models}
+    # Lithos has no confirmed 1214 checkpoint.
+    disabled_ids = frozenset(MULTIDEX_DEEPSEEK_LITHOS.model_ids)
+    models = tuple(item for item in models if item.model not in disabled_ids)
+    registered_ids = {item.model for item in models} | disabled_ids
     for item in models:
         source = next(
             (row for row in rows if row.get("id") == item.model or row.get("model") == item.model),
@@ -255,8 +254,9 @@ def with_multidex_model_picker_row(
                     row.setdefault(key, value)
         if family == "ds-v4.1-flash-1017":
             # Host catalogs from older MultiDex builds may still say Max.
-            # Local defaults to Low; every hosted provider defaults to High.
-            row["defaultReasoningEffort"] = deepseek_default_reasoning_effort(item.provider)
+            row["defaultReasoningEffort"] = deepseek_default_reasoning_effort(
+                DEEPSEEK_LOCAL_PROVIDER if item.model == MULTIDEX_MODEL else item.provider
+            )
         if item.model == MULTIDEX_MODEL:
             row["isDefault"] = True
         if family == "ds-v4.1-flash-1017":
@@ -544,7 +544,12 @@ def load_multidex_config(
         raise ValueError("MultiDex models.toml requires [models.<model-id>] entries")
     declared_models = dict(declared_models)
     for model_id, registration in tuple(declared_models.items()):
-        if not isinstance(registration, dict) or registration.get("provider") != "multidex":
+        if not isinstance(registration, dict) or registration.get("provider") not in (
+            "multidex",
+            "wafer",
+            "deepinfra",
+            "openrouter",
+        ):
             continue
         canonical = canonical_model_id(model_id)
         if canonical is not None and canonical != model_id:

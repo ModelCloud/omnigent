@@ -1322,14 +1322,14 @@ async def test_independent_same_agent_inherits_current_session_settings(
     store.update_conversation(
         source_id,
         model_override="gpt-6-sol",
-        reported_model="deepinfra/deepseek-v4.1-flash-1017-priority",
+        reported_model="deepinfra/deepseek-v4.1-flash-1214-priority",
         reasoning_effort="high",
         cost_control_mode_override="off",
         subagent_routing_override="off",
     )
     store.set_labels(source_id, {CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY: "1"})
     source_snapshot = (await creator_client.get(f"/v1/sessions/{source_id}")).json()
-    assert source_snapshot["reported_model"] == "deepinfra/deepseek-v4.1-flash-1017-priority"
+    assert source_snapshot["reported_model"] == "deepinfra/deepseek-v4.1-flash-1214-priority"
 
     response = await creator_client.post(
         "/v1/sessions/orchestrated",
@@ -1339,7 +1339,7 @@ async def test_independent_same_agent_inherits_current_session_settings(
     assert response.status_code == 201, response.text
     worker = store.get_conversation(response.json()["id"])
     assert worker.parent_conversation_id is None
-    assert worker.model_override == "deepinfra/deepseek-v4.1-flash-1017-priority"
+    assert worker.model_override == "deepinfra/deepseek-v4.1-flash-1214-priority"
     assert worker.reasoning_effort == "high"
     assert worker.terminal_launch_args is None
     assert worker.cost_control_mode_override == "off"

@@ -10575,7 +10575,7 @@ async def test_sys_session_get_info_projects_metadata_and_runner_connectivity(
                     "sub_agent_name": "researcher",
                     "llm_model": "anthropic/claude-sonnet-4-6",
                     "model_override": "claude-opus-4-8",
-                    "reported_model": "deepinfra/deepseek-v4.1-flash-1017-priority",
+                    "reported_model": "deepinfra/deepseek-v4.1-flash-1214-priority",
                     "permission_mode": "approve-for-me",
                     "workspace": "/repo",
                     "git_branch": "feature/x",
@@ -10628,7 +10628,7 @@ async def test_sys_session_get_info_projects_metadata_and_runner_connectivity(
     assert info["project_id"] == "proj_1"
     assert info["project_name"] == "Auth work"
     # The native terminal's current model wins over the older web pick.
-    assert info["model"] == "deepinfra/deepseek-v4.1-flash-1017-priority"
+    assert info["model"] == "deepinfra/deepseek-v4.1-flash-1214-priority"
     assert info["permission_mode"] == "approve-for-me"
     # Two outstanding approval prompts surfaced from the snapshot — both
     # the prompts themselves and a count. If the projection dropped the

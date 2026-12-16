@@ -61,7 +61,7 @@ def test_missing_table_is_absent_from_result(tmp_path: Path) -> None:
     # omnigent_provider table.
     home = _home(
         tmp_path,
-        'model_provider = "openrouter"\nmodel = "deepseek/deepseek-v4.1-flash-1017"\n'
+        'model_provider = "openrouter"\nmodel = "deepseek/deepseek-v4.1-flash-1214"\n'
         '\n[model_providers.openrouter]\nbase_url = "https://openrouter.ai/api/v1"\n',
     )
 

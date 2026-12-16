@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from omnigent.llms.errors import PermanentLLMError
 from omnigent.models.legacy_model_aliases import (
     CANONICAL_LOCAL_MODEL,
+    FLASH_1214_DEFAULT_EFFORT,
     LEGACY_MODEL_ALIASES,
-    LOCAL_MODEL_DEFAULT_EFFORT,
 )
 
 EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
@@ -185,11 +185,18 @@ def _bare_model(model: str) -> str:
 def _deepseek_v41_selector_ids() -> tuple[str, ...]:
     """Catalog ids the MultiDex DeepSeek selector can switch a session onto."""
     from omnigent.models.model_fallbacks import (
+        MULTIDEX_DEEPSEEK_DEEPINFRA,
         MULTIDEX_DEEPSEEK_LITHOS,
         MULTIDEX_DEEPSEEK_OPENROUTER,
+        MULTIDEX_DEEPSEEK_WAFER,
     )
 
-    return (*MULTIDEX_DEEPSEEK_OPENROUTER.model_ids, *MULTIDEX_DEEPSEEK_LITHOS.model_ids)
+    return (
+        *MULTIDEX_DEEPSEEK_OPENROUTER.model_ids,
+        *MULTIDEX_DEEPSEEK_LITHOS.model_ids,
+        *MULTIDEX_DEEPSEEK_DEEPINFRA.model_ids,
+        *MULTIDEX_DEEPSEEK_WAFER.model_ids,
+    )
 
 
 def _deepseek_v41_keys() -> frozenset[str]:
@@ -212,7 +219,11 @@ def _deepseek_v41_keys() -> frozenset[str]:
 _DEEPSEEK_V41_UNSUPPORTED = frozenset({"minimal", "medium", "xhigh", "ultra"})
 
 _DEEPSEEK_V41_LOCAL_KEYS = frozenset(
-    _bare_model(model) for model in (CANONICAL_LOCAL_MODEL, *LEGACY_MODEL_ALIASES)
+    _bare_model(model)
+    for model in (
+        CANONICAL_LOCAL_MODEL,
+        *(key for key, value in LEGACY_MODEL_ALIASES.items() if value == CANONICAL_LOCAL_MODEL),
+    )
 )
 
 
@@ -230,7 +241,13 @@ def _default_effort_switch_defaults() -> Mapping[str, str]:
     rejects", where a high rung is the right guess, while this table answers
     "the caller asked for nothing", which is the model's own default.
     """
-    return dict.fromkeys(_DEEPSEEK_V41_LOCAL_KEYS, LOCAL_MODEL_DEFAULT_EFFORT)
+    from omnigent.models.model_fallbacks import MULTIDEX_DEEPSEEK_LITHOS
+
+    return dict.fromkeys(
+        _deepseek_v41_keys()
+        - {_bare_model(model) for model in MULTIDEX_DEEPSEEK_LITHOS.model_ids},
+        FLASH_1214_DEFAULT_EFFORT,
+    )
 
 
 def _default_effort_unsupported() -> Mapping[str, frozenset[str]]:
@@ -346,7 +363,7 @@ def effort_for_model_switch(
 
     The no-effort answer comes from :attr:`ModelEffortCaps.switch_default` when
     it names the model, and otherwise from ``fallback``. That lets the local
-    DeepSeek endpoint default to ``max`` while its hosted variants stay ``high``
+    DeepSeek Flash 1214 routes default to ``low``
     and an explicitly unsupported request still clamps to ``high``.
 
     :param caps: Effort ceilings to clamp against; ``None`` uses this

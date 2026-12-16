@@ -149,7 +149,7 @@ def test_switch_to_uncapped_model_without_effort_stays_none() -> None:
     "model",
     [
         "DS v4.1 Flash 1214",
-        "deepseek/deepseek-v4.1-flash-1017",
+        "deepseek/deepseek-v4.1-flash-1214",
         "deepseek-ai/DeepSeek-V4.1-Flash",
         "deepseek-ai/DeepSeek-V4.1-Flash-fast",
         "deepseek-ai/DeepSeek-V4.1-Flash-ultra",
@@ -174,13 +174,13 @@ def test_switch_to_deepseek_v41_guards_inherited_effort() -> None:
     """A no-effort switch sends DeepSeek's fallback so the thread doesn't
     inherit config.toml's xhigh and 400 (same shape as the GLM guard)."""
     assert effort_for_model_switch(None, "deepseek-ai/DeepSeek-V4.1-Flash") == "high"
-    assert effort_for_model_switch("xhigh", "deepseek/deepseek-v4.1-flash-1017") == "high"
+    assert effort_for_model_switch("xhigh", "deepseek/deepseek-v4.1-flash-1214") == "high"
 
 
-def test_switch_to_local_deepseek_v41_defaults_to_max() -> None:
-    """The local endpoint's own default is Max; hosted variants stay High."""
-    assert effort_for_model_switch(None, "DS v4.1 Flash 1214") == "max"
-    assert effort_for_model_switch(None, "DeepSeek-V4.1-Flash-1017") == "high"
+def test_switch_to_local_deepseek_v41_defaults_to_low() -> None:
+    """Local and hosted 1214 routes default to Low."""
+    assert effort_for_model_switch(None, "DS v4.1 Flash 1214") == "low"
+    assert effort_for_model_switch(None, "DeepSeek-V4.1-Flash-1214") == "low"
     # An explicit unsupported request still clamps up, not down.
     assert effort_for_model_switch("xhigh", "DS v4.1 Flash 1214") == "high"
 

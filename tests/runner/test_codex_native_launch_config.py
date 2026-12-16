@@ -346,7 +346,7 @@ async def test_cold_resume_uses_last_reported_model_with_its_variant(
     snapshot = {
         "workspace": "/tmp/repo",
         "model_override": "gpt-6-sol",
-        "reported_model": "deepinfra/deepseek-v4.1-flash-1017-priority",
+        "reported_model": "deepinfra/deepseek-v4.1-flash-1214-priority",
         "reasoning_effort": "high",
         "external_session_id": "thread_prior",
     }
@@ -357,7 +357,7 @@ async def test_cold_resume_uses_last_reported_model_with_its_variant(
         server_client=client,
         session_init=envelope if use_envelope else None,
     )
-    assert cfg.model_override == "deepinfra/deepseek-v4.1-flash-1017-priority"
+    assert cfg.model_override == "deepinfra/deepseek-v4.1-flash-1214-priority"
     assert cfg.reasoning_effort == "high"
     assert cfg.external_session_id == "thread_prior"
 
