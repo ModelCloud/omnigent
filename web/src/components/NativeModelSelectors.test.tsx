@@ -148,6 +148,30 @@ it("groups Wafer beside Local at speed 1.0", async () => {
   expect(change).toHaveBeenCalledWith("DeepSeek-V4.1-Flash-1214");
 });
 
+it("shows Sail with its display name and routes to its registered model", async () => {
+  const change = vi.fn();
+  const sail: NativeModelOption = {
+    id: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    modelFamily: "ds",
+    modelLabel: "DeepSeek v4.1 Flash",
+    providerId: "sail",
+    variant: "asap",
+    variantLabel: "ASAP",
+  };
+  render(
+    <NativeModelSelectors
+      options={[...options, sail]}
+      selectedModel="local-1017"
+      effort={null}
+      onModelChange={change}
+      onEffortChange={vi.fn()}
+    />,
+  );
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Provider" }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "Sail" }));
+  expect(change).toHaveBeenCalledWith(sail.id);
+});
+
 it("defaults DeepInfra to Auto and still offers Flex and Priority", async () => {
   const change = vi.fn();
   const deepinfra = (
