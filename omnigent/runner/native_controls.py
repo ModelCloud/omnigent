@@ -1062,13 +1062,17 @@ def build_native_controls(
             read_codex_home_config_model,
             Path(state.codex_home),
         )
-        # Write the live account rows back to the shared catalog store so the
-        # pre-launch picker converges to account truth after the first
-        # session — keeping the SHAPE's stored default (a session's own pin
-        # must not become the host-wide default).
-        asyncio.get_running_loop().create_task(
-            _write_back_codex_catalog(conv_id, [dict(row) for row in rows])
-        )
+        from omnigent.harnesses.multidex_native.config import DEEPSEEK_SELECTOR_MODELS
+        from omnigent.models.legacy_model_aliases import canonical_model_id
+
+        if canonical_model_id(active_model) in DEEPSEEK_SELECTOR_MODELS:
+            # A DeepSeek pin makes MultiDex list the selected endpoint's
+            # catalog. Its bundled OpenAI rows omit login-gated models.
+            rows = await _with_codex_subscription_options(conv_id, rows, Path(state.codex_home))
+        else:
+            asyncio.get_running_loop().create_task(
+                _write_back_codex_catalog(conv_id, [dict(row) for row in rows])
+            )
         # MultiDex's custom OpenAI-compatible provider is not reported by
         # Codex's account ``model/list`` response, so add the registered local
         # model to the live picker for both current and legacy MultiDex sessions.
@@ -1094,6 +1098,45 @@ def build_native_controls(
         except Exception:
             _logger.warning("Provider health probe failed for session=%s", conv_id, exc_info=True)
         return mark_launch_default(rows, active_model)
+
+    async def _with_codex_subscription_options(
+        session_id: str, rows: list[_JsonObject], session_home: Path
+    ) -> list[_JsonObject]:
+        from omnigent.harnesses.codex_native.app_server import (
+            _is_openai_vendor_model,
+            codex_launch_catalog,
+            resolve_native_codex_launch,
+        )
+        from omnigent.inference_config import binding_for_harness, load_runtime_inference_config
+        from omnigent.inner.codex_executor import _codex_home_config_source_from_env
+
+        try:
+            if binding_for_harness(load_runtime_inference_config(), "codex-native") is not None:
+                return rows
+            source_auth = _codex_home_config_source_from_env() / "auth.json"
+            if not (session_home / "auth.json").samefile(source_auth):
+                return rows
+            spec = await _resolve_session_agent_spec(session_id)
+            launch = await asyncio.to_thread(resolve_native_codex_launch, model=None, spec=spec)
+            if launch.login_required or launch.config_overrides != ['model_provider="openai"']:
+                return rows
+            account_rows = await codex_launch_catalog(launch=launch)
+        except Exception:
+            _logger.debug("Codex subscription catalog unavailable", exc_info=True)
+            return rows
+        if not account_rows:
+            return rows
+        registered_ids = {row.get("id") for row in rows}
+        return [
+            *rows,
+            *(
+                row
+                for row in account_rows
+                if row.get("id") not in registered_ids
+                and isinstance(model := row.get("model", row.get("id")), str)
+                and _is_openai_vendor_model(model)
+            ),
+        ]
 
     async def _write_back_codex_catalog(session_id: str, rows: list[_JsonObject]) -> None:
         try:
