@@ -1892,7 +1892,9 @@ async def test_codex_native_model_options_enriches_stale_multidex_row(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("case", ["default", "other", "missing-spec", "invalid-config"])
+@pytest.mark.parametrize(
+    "case", ["default", "other", "missing-spec", "invalid-config", "local-pin"]
+)
 async def test_codex_model_catalog_writeback_uses_session_provider(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: str
 ) -> None:
@@ -1910,6 +1912,7 @@ async def test_codex_model_catalog_writeback_uses_session_provider(
         "omnigent.harnesses.multidex_native.config.load_multidex_config",
         Mock(side_effect=FileNotFoundError("No MultiDex registration in this scenario")),
     )
+    monkeypatch.setattr("omnigent.host.provider_health.annotate_provider_health", AsyncMock())
 
     cfg = tmp_path / "databrickscfg"
     cfg.write_text("[default]\nhost = https://a.example\n[other]\nhost = https://b.example\n")
@@ -1926,7 +1929,7 @@ async def test_codex_model_catalog_writeback_uses_session_provider(
         executor=ExecutorSpec(
             type="omnigent",
             config={"harness": "codex-native"},
-            auth=DatabricksAuth(profile=profile),
+            auth=None if case == "local-pin" else DatabricksAuth(profile=profile),
         ),
     )
 
@@ -1942,6 +1945,8 @@ async def test_codex_model_catalog_writeback_uses_session_provider(
         del terminal_launch_args
         if case == "invalid-config":
             raise RuntimeError("provider configuration unavailable")
+        if case == "local-pin":
+            return codex.NativeCodexLaunch(['model_provider="openai"'], model, None)
         selected = spec.executor.auth.profile if spec is not None else "default"
         return codex.NativeCodexLaunch([], model, selected)
 
@@ -1958,13 +1963,26 @@ async def test_codex_model_catalog_writeback_uses_session_provider(
             {"id": "shared-picker", "model": f"{provider}.schema.model", "isDefault": True},
             {"id": "second-picker", "model": f"{provider}.schema.second"},
         ]
-        fingerprint = codex.codex_catalog_fingerprint(codex.NativeCodexLaunch([], None, provider))
+        launch = (
+            codex.NativeCodexLaunch(['model_provider="openai"'], None, None)
+            if case == "local-pin" and provider == profile
+            else codex.NativeCodexLaunch([], None, provider)
+        )
+        fingerprint = codex.codex_catalog_fingerprint(launch)
         model_catalog_store.write_catalog("codex-native", fingerprint, rows)
         catalogs[provider], fingerprints[provider] = rows, fingerprint
     live_rows = [dict(row, displayName="Live model") for row in catalogs[profile]]
+    account_rows = [{"id": "gpt-subscription-example", "model": "gpt-subscription-example"}]
+    if case == "local-pin":
+        monkeypatch.setattr(codex, "codex_launch_catalog", AsyncMock(return_value=account_rows))
     codex_home = tmp_path / "codex-home"
     codex_home.mkdir()
-    (codex_home / "config.toml").write_text('model = "second-picker"\n')
+    active_model = "DS v4.1 Flash 1214" if case == "local-pin" else "second-picker"
+    (codex_home / "config.toml").write_text(f'model = "{active_model}"\n')
+    if case == "local-pin":
+        auth = source_home / "auth.json"
+        auth.touch()
+        (codex_home / "auth.json").symlink_to(auth)
     fake_client = _RecordingCodexAppServerClient("ws://codex.test", "test")
     monkeypatch.setattr(codex, "client_for_transport", lambda *args, **kwargs: fake_client)
 
@@ -2020,9 +2038,15 @@ async def test_codex_model_catalog_writeback_uses_session_provider(
             fake_client.model_list_responses = [{"result": {"data": live_rows}}]
             response = await client.get(f"/v1/sessions/{session_id}/codex-model-options")
             assert response.status_code == 200, response.text
+            expected_rows = live_rows + account_rows if case == "local-pin" else live_rows
+            source = (
+                {"source": {"kind": "subscription", "label": "Subscription", "name": "codex"}}
+                if case == "local-pin"
+                else {}
+            )
             assert response.json()["models"] == codex.mark_launch_default(
-                [dict(row, speed=1.0, providerHealth="online") for row in live_rows],
-                "second-picker",
+                [dict(row, speed=1.0, **source) for row in expected_rows],
+                active_model,
             )
             await asyncio.gather(
                 *[
