@@ -1062,6 +1062,7 @@ def build_native_controls(
             read_codex_home_config_model,
             Path(state.codex_home),
         )
+        from omnigent.harnesses.codex_native.app_server import _is_openai_vendor_model
         from omnigent.harnesses.multidex_native.config import DEEPSEEK_SELECTOR_MODELS
         from omnigent.models.legacy_model_aliases import canonical_model_id
 
@@ -1073,6 +1074,10 @@ def build_native_controls(
             asyncio.get_running_loop().create_task(
                 _write_back_codex_catalog(conv_id, [dict(row) for row in rows])
             )
+            if _is_openai_vendor_model(active_model):
+                rows = await _with_codex_subscription_options(
+                    conv_id, rows, Path(state.codex_home)
+                )
         # MultiDex's custom OpenAI-compatible provider is not reported by
         # Codex's account ``model/list`` response, so add the registered local
         # model to the live picker for both current and legacy MultiDex sessions.
@@ -1151,6 +1156,10 @@ def build_native_controls(
             if spec is None:
                 return
             launch = await asyncio.to_thread(resolve_native_codex_launch, model=None, spec=spec)
+            # A session app-server can retain a stale or provider-pinned model
+            # list. Only an isolated probe may populate the OpenAI catalog.
+            if launch.config_overrides == ['model_provider="openai"']:
+                return
             fingerprint = codex_catalog_fingerprint(launch)
             stored = model_catalog_store.read_catalog("codex-native", fingerprint)
             stored_default = next(
